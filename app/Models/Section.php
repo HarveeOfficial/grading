@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['name', 'course_id', 'year_level_id'])]
 class Section extends Model
@@ -22,5 +23,15 @@ class Section extends Model
     public function yearLevel(): BelongsTo
     {
         return $this->belongsTo(YearLevel::class);
+    }
+
+    public function students(): HasMany
+    {
+        return $this->hasMany(Student::class);
+    }
+
+    public function label(): string
+    {
+        return $this->course->code.' - '.$this->yearLevel->name.' - '.$this->name;
     }
 }

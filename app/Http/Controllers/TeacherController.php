@@ -70,7 +70,9 @@ class TeacherController extends Controller
     public function destroy(User $teacher): RedirectResponse
     {
         $this->ensureManageable($teacher);
-        $teacher->delete();
+        if (! $teacher->deleteUnlessHasClassRecords()) {
+            return redirect()->route('teachers.index')->with('error', 'This account owns class records and cannot be deleted.');
+        }
 
         return redirect()->route('teachers.index')->with('status', 'Account deleted.');
     }

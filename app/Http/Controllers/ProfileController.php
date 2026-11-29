@@ -48,9 +48,13 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
-        Auth::logout();
+        if (! $user->deleteUnlessHasClassRecords()) {
+            return back()->withErrors([
+                'password' => 'Your account owns class records and cannot be deleted.',
+            ], 'userDeletion');
+        }
 
-        $user->delete();
+        Auth::logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

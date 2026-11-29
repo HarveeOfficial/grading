@@ -84,3 +84,36 @@ test('accepts a negative score when configured to allow it', function () {
 
     expect($result['grade'])->toBe(49.5);
 });
+
+test('preserves independent raw score and maximum dependencies', function () {
+    $result = (new GradingCalculator)->period([
+        ['weight' => 10, 'activities' => [
+            ['maximum' => 15, 'score' => 15],
+            ['maximum' => 3, 'score' => 3, 'include_in_raw' => false],
+        ]],
+    ]);
+
+    expect($result['components'][0]['raw'])->toBe(15.0)
+        ->and($result['components'][0]['maximum'])->toBe(18.0)
+        ->and($result['components'][0]['weighted'])->toEqualWithDelta(15 / 18 * 10, 0.000000000001)
+        ->and($result['status'])->toBe('Complete');
+});
+
+test('marks excluded activities with missing scores incomplete', function () {
+    $result = (new GradingCalculator)->period([
+        ['weight' => 10, 'activities' => [
+            ['maximum' => 15, 'score' => 15],
+            ['maximum' => 3, 'score' => null, 'include_in_raw' => false],
+        ]],
+    ]);
+
+    expect($result['status'])->toBe('INC')->and($result['grade'])->toBeNull();
+});
+
+test('rejects a component with no included maximum', function () {
+    (new GradingCalculator)->period([
+        ['weight' => 10, 'activities' => [
+            ['maximum' => 10, 'score' => 8, 'include_in_maximum' => false],
+        ]],
+    ]);
+})->throws(InvalidArgumentException::class, 'positive included maximum');

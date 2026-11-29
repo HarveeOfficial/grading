@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreClassRecordRequest;
+use App\Models\AcademicYear;
+use App\Models\ClassRecord;
+use App\Models\Section;
+use App\Models\Semester;
+use App\Models\Student;
+use App\Models\StudentScore;
+use App\Models\Subject;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+class ClassRecordController extends Controller
+{
+    public function index(Request $request): View
+    {
+        Gate::authorize('viewAny', ClassRecord::class);
+        $records = ClassRecord::query()
+            ->with(['teacher', 'academicYear', 'semester', 'subject', 'section.course', 'section.yearLevel'])
+            ->withCount('students')
+            ->when(! $request->user()->isAdministrator(), fn ($query) => $query->where('teacher_id', $request->user()->id))
+            ->latest('id')->paginate(20);
+
+        return view('class-records.index', compact('records'));
+    }
+
+    public function create(): View
+    {
+        Gate::authorize('create', ClassRecord::class);
+
+        return view('class-records.create', [
+            'years' => AcademicYear::orderBy('name')->get(),
+            'semesters' => Semester::orderBy('name')->get(),
+            'subjects' => Subject::orderBy('code')->get(),
+            'sections' => Section::with(['course', 'yearLevel'])->orderBy('name')->get(),
+        ]);
+    }
+
+    public function store(StoreClassRecordRequest $request): RedirectResponse
+    {
+        $record = new ClassRecord($request->validated());
+        $record->teacher_id = $request->user()->id;
+        try {
+            $record->save();
+        } catch (UniqueConstraintViolationException $exception) {
+            throw ValidationException::withMessages([
+                'section_id' => 'You already have a class record for this subject, section, year, and semester.',
+            ]);
+        }
+
+        return redirect()->route('class-records.show', $record)->with('status', 'Class record created.');
+    }
+
+    public function show(ClassRecord $classRecord): View
+    {
+        Gate::authorize('view', $classRecord);
+        $classRecord->load(['teacher', 'academicYear', 'semester', 'subject', 'section.course', 'section.yearLevel']);
+        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->paginate(20);
+
+        return view('class-records.show', compact('classRecord', 'students'));
+    }
+
+    public function enroll(Request $request, ClassRecord $classRecord): RedirectResponse
+    {
+        Gate::authorize('update', $classRecord);
+        $data = $request->validate(['student_number' => ['required', 'string', 'max:50']]);
+
+        DB::transaction(function () use ($classRecord, $data): void {
+            $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $student = Student::query()->where('section_id', $record->section_id)
+                ->where('student_number', $data['student_number'])->lockForUpdate()->first();
+            if ($student === null) {
+                throw ValidationException::withMessages(['student_number' => 'No active student with this number is assigned to this section.']);
+            }
+            if ($record->students()->whereKey($student->id)->exists()) {
+                throw ValidationException::withMessages(['student_number' => 'This student is already enrolled in this class record.']);
+            }
+            $record->students()->attach($student->id);
+        });
+
+        return back()->with('status', 'Student enrolled.');
+    }
+
+    public function enrollSection(ClassRecord $classRecord): RedirectResponse
+    {
+        Gate::authorize('update', $classRecord);
+        $count = DB::transaction(function () use ($classRecord): int {
+            $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $ids = Student::query()->where('section_id', $record->section_id)
+                ->lockForUpdate()->pluck('id');
+            $enrolled = $record->students()->pluck('students.id');
+            $newIds = $ids->diff($enrolled)->values()->all();
+            $record->students()->attach($newIds);
+
+            return count($newIds);
+        });
+
+        return back()->with('status', $count.' student(s) enrolled from the current section.');
+    }
+
+    public function removeStudent(ClassRecord $classRecord, Student $student): RedirectResponse
+    {
+        Gate::authorize('update', $classRecord);
+        $removed = DB::transaction(function () use ($classRecord, $student): ?int {
+            $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $enrollment = DB::table('class_record_students')->where('class_record_id', $record->id)
+                ->where('student_id', $student->id)->first();
+            abort_if($enrollment === null, 404);
+            if (StudentScore::query()->where('class_record_student_id', $enrollment->id)->exists()) {
+                return null;
+            }
+
+            return $record->students()->detach($student->id);
+        });
+        if ($removed === null) {
+            return back()->with('error', 'This student has score history and cannot be removed from the class record.');
+        }
+
+        return back()->with('status', 'Student removed from the class record.');
+    }
+}

@@ -25,6 +25,16 @@
                             {{ __('Academics') }}
                         </x-nav-link>
                     @endcan
+                    @can('manage-students')
+                        <x-nav-link :href="route('students.index')" :active="request()->routeIs('students.*')">
+                            {{ __('Students') }}
+                        </x-nav-link>
+                    @endcan
+                    @can('viewAny', App\Models\ClassRecord::class)
+                        <x-nav-link :href="route('class-records.index')" :active="request()->routeIs('class-records.*')">
+                            {{ __('Class records') }}
+                        </x-nav-link>
+                    @endcan
                 </div>
             </div>
 
@@ -88,6 +98,16 @@
             @can('manage-academics')
                 <x-responsive-nav-link :href="route('academics.index', 'academic-years')" :active="request()->routeIs('academics.*')">
                     {{ __('Academics') }}
+                </x-responsive-nav-link>
+            @endcan
+            @can('manage-students')
+                <x-responsive-nav-link :href="route('students.index')" :active="request()->routeIs('students.*')">
+                    {{ __('Students') }}
+                </x-responsive-nav-link>
+            @endcan
+            @can('viewAny', App\Models\ClassRecord::class)
+                <x-responsive-nav-link :href="route('class-records.index')" :active="request()->routeIs('class-records.*')">
+                    {{ __('Class records') }}
                 </x-responsive-nav-link>
             @endcan
         </div>

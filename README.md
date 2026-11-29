@@ -2,7 +2,7 @@
 
 ## Grading system setup
 
-The grading system is under development. The current increment includes the grading calculator, authentication, administrator-managed teacher accounts, and academic catalogs; class records and reports are not yet available.
+The grading system is under development. The current increment includes the grading calculator, authentication, administrator-managed teacher accounts and student profiles, academic catalogs, teacher-owned class records and enrollment, per-class grading configurations, and score entry. Reports and exports are not yet available.
 
 Review the configured database and back it up before running migrations. New registrations are unapproved and cannot manage teachers. To set up the first administrator, register an account and run this command locally, replacing the argument with that account's email:
 
@@ -15,10 +15,20 @@ Only trusted system operators should have command-line access. Administrators ca
 
 Administrators can manage academic years, semesters, courses, year levels, sections, and subjects under Academics. Create the course and year level before its sections. A course or year level cannot be deleted while a section uses it.
 
+Administrators can add, edit, archive, and restore student profiles. Student numbers remain reserved while archived. To import students, upload a UTF-8 CSV or .xlsx file with the columns `student_number,first_name,middle_name,last_name` in that order. The first worksheet is used, middle names may be blank, and student numbers should be formatted as text to preserve leading zeroes. Imports are limited to 2,000 rows and 5 MB; duplicate numbers and invalid rows are skipped and reported. The web server's PHP runtime requires the ZIP extension for Excel files.
+
+Administrators may assign one current section to a student, either in the student form or to newly imported students as a batch. The year level and course come from that section. Existing students and the four-column import remain valid without a section; skipped duplicates are not reassigned.
+
+Teachers create class records for their own subjects, academic years, semesters, and sections. They may enroll an active student by student number or enroll all active students currently assigned to the class section. Only enrolled students appear in a teacher's class; teachers cannot access another teacher's records. Administrators may view all class records. Changing a student's current section or archiving the student does not remove existing class enrollments. A teacher can explicitly remove an enrollment. Accounts and catalog entries referenced by class records cannot be deleted.
+
+In a class record, teachers can open Grading configuration and set up midterm and final periods. Add components with weights and add activities with positive maximum scores; weights and maxima support up to six decimal places. Each activity can allow negative scores and can be included independently in the raw-score and maximum totals to reflect the reference workbook. Normally both inclusion options should be enabled. An empty component or one without an included maximum cannot produce a grade. Missing scores remain INC, including for activities excluded from a total. Component weights are displayed but are not automatically forced to total 100%. Configuration is isolated per class; reusable shared templates are not yet available.
+
+Open the class record's Score sheet to enter scores for enrolled students. Values save when changed, or can be saved using the button without JavaScript. A blank is missing, while zero is a score. The server validates each score and calculates raw totals, weighted totals, period grades, and overall grades from current configuration; displayed values are rounded to six decimal places, but remarks use the unrounded grade. Incomplete configuration is shown as "Not configured". Configuration changes affect calculated grades. The score change history records the user, time, and previous and new values. Activities, components, and enrollments with score history cannot be deleted, even after a score is cleared. A maximum cannot be lowered below a saved score, and negative scores must be changed before negative scores can be disallowed.
+
 Run the relevant tests with:
 
 ```shell
-php artisan test tests\Feature\AcademicCatalogTest.php tests\Feature\TeacherManagementTest.php tests\Feature\PromoteAdministratorTest.php tests\Feature\Auth\RegistrationTest.php tests\Unit\GradingCalculatorTest.php
+php artisan test tests\Feature\StudentScoreTest.php tests\Feature\GradingConfigurationTest.php tests\Feature\ClassRecordTest.php tests\Feature\StudentManagementTest.php tests\Feature\StudentImportTest.php tests\Feature\AcademicCatalogTest.php tests\Feature\TeacherManagementTest.php tests\Feature\PromoteAdministratorTest.php tests\Feature\Auth\RegistrationTest.php tests\Unit\GradingCalculatorTest.php
 ```
 
 <p align="center">

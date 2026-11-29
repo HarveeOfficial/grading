@@ -1,7 +1,13 @@
 <?php
 
 use App\Http\Controllers\AcademicCatalogController;
+use App\Http\Controllers\AssessmentActivityController;
+use App\Http\Controllers\ClassRecordController;
+use App\Http\Controllers\GradingComponentController;
+use App\Http\Controllers\GradingTemplateController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StudentController;
+use App\Http\Controllers\StudentScoreController;
 use App\Http\Controllers\TeacherController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,9 +24,48 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
+    Route::get('class-records', [ClassRecordController::class, 'index'])->name('class-records.index');
+    Route::get('class-records/create', [ClassRecordController::class, 'create'])->name('class-records.create');
+    Route::post('class-records', [ClassRecordController::class, 'store'])->name('class-records.store');
+    Route::get('class-records/{classRecord}', [ClassRecordController::class, 'show'])->name('class-records.show');
+    Route::post('class-records/{classRecord}/students', [ClassRecordController::class, 'enroll'])->name('class-records.students.store');
+    Route::post('class-records/{classRecord}/students/section', [ClassRecordController::class, 'enrollSection'])->name('class-records.students.section');
+    Route::delete('class-records/{classRecord}/students/{student}', [ClassRecordController::class, 'removeStudent'])->withTrashed()->name('class-records.students.destroy');
+    Route::get('class-records/{classRecord}/scores', [StudentScoreController::class, 'index'])->middleware('can:view,classRecord')->name('scores.index');
+    Route::get('class-records/{classRecord}/score-history', [StudentScoreController::class, 'history'])->middleware('can:view,classRecord')->name('scores.history');
+    Route::post('class-records/{classRecord}/scores/{student}/{assessmentActivity}', [StudentScoreController::class, 'store'])
+        ->withTrashed()->middleware('can:update,classRecord')->name('scores.store');
+
+    Route::prefix('class-records/{classRecord}/grading')->name('grading.')->scopeBindings()->group(function () {
+        Route::get('/', [GradingTemplateController::class, 'show'])->middleware('can:view,classRecord')->name('show');
+        Route::post('/', [GradingTemplateController::class, 'store'])->middleware('can:update,classRecord')->name('store');
+
+        Route::middleware('can:update,classRecord')->group(function () {
+            Route::get('periods/{gradingPeriod}/components/create', [GradingComponentController::class, 'create'])->name('components.create');
+            Route::post('periods/{gradingPeriod}/components', [GradingComponentController::class, 'store'])->name('components.store');
+            Route::get('periods/{gradingPeriod}/components/{gradingComponent}/edit', [GradingComponentController::class, 'edit'])->name('components.edit');
+            Route::put('periods/{gradingPeriod}/components/{gradingComponent}', [GradingComponentController::class, 'update'])->name('components.update');
+            Route::delete('periods/{gradingPeriod}/components/{gradingComponent}', [GradingComponentController::class, 'destroy'])->name('components.destroy');
+
+            Route::get('periods/{gradingPeriod}/components/{gradingComponent}/activities/create', [AssessmentActivityController::class, 'create'])->name('activities.create');
+            Route::post('periods/{gradingPeriod}/components/{gradingComponent}/activities', [AssessmentActivityController::class, 'store'])->name('activities.store');
+            Route::get('periods/{gradingPeriod}/components/{gradingComponent}/activities/{assessmentActivity}/edit', [AssessmentActivityController::class, 'edit'])->name('activities.edit');
+            Route::put('periods/{gradingPeriod}/components/{gradingComponent}/activities/{assessmentActivity}', [AssessmentActivityController::class, 'update'])->name('activities.update');
+            Route::delete('periods/{gradingPeriod}/components/{gradingComponent}/activities/{assessmentActivity}', [AssessmentActivityController::class, 'destroy'])->name('activities.destroy');
+        });
+    });
+
     Route::resource('teachers', TeacherController::class)
         ->except('show')
         ->middleware('can:manage-teachers');
+
+    Route::middleware('can:manage-students')->group(function () {
+        Route::get('students/import', [StudentController::class, 'importForm'])->name('students.import');
+        Route::post('students/import', [StudentController::class, 'import'])->name('students.import.store');
+        Route::patch('students/{student}/restore', [StudentController::class, 'restore'])
+            ->withTrashed()->name('students.restore');
+        Route::resource('students', StudentController::class)->except('show');
+    });
 
     Route::prefix('academic/{catalog}')
         ->name('academics.')

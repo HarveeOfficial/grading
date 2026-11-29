@@ -23,5 +23,6 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('manage-teachers', fn (User $user): bool => $user->isAdministrator());
         Gate::define('manage-academics', fn (User $user): bool => $user->isAdministrator());
+        Gate::define('manage-students', fn (User $user): bool => $user->isAdministrator());
     }
 }

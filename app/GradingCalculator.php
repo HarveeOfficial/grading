@@ -7,7 +7,7 @@ use InvalidArgumentException;
 class GradingCalculator
 {
     /**
-     * @param  list<array{weight: int|float, activities: list<array{maximum: int|float, score: int|float|null, allow_negative?: bool}>}>  $components
+     * @param  list<array{weight: int|float, activities: list<array{maximum: int|float, score: int|float|null, allow_negative?: bool, include_in_raw?: bool, include_in_maximum?: bool}>}>  $components
      * @return array{components: list<array{raw: float, maximum: float, weighted: float|null}>, grade: float|null, status: 'Complete'|'INC'}
      */
     public function period(array $components): array
@@ -36,7 +36,9 @@ class GradingCalculator
                     throw new InvalidArgumentException('Activity maximum must be greater than zero.');
                 }
 
-                $maximum += $activityMaximum;
+                if ($activity['include_in_maximum'] ?? true) {
+                    $maximum += $activityMaximum;
+                }
 
                 if ($activity['score'] === null) {
                     $componentComplete = false;
@@ -49,7 +51,13 @@ class GradingCalculator
                     throw new InvalidArgumentException('Activity score is outside the permitted range.');
                 }
 
-                $raw += $score;
+                if ($activity['include_in_raw'] ?? true) {
+                    $raw += $score;
+                }
+            }
+
+            if ($maximum <= 0) {
+                throw new InvalidArgumentException('A component must have a positive included maximum.');
             }
 
             $weighted = $componentComplete ? $raw / $maximum * $weight : null;
