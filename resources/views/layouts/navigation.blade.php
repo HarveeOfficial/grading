@@ -20,6 +20,11 @@
                             {{ __('Teachers') }}
                         </x-nav-link>
                     @endcan
+                    @can('manage-academics')
+                        <x-nav-link :href="route('academics.index', 'academic-years')" :active="request()->routeIs('academics.*')">
+                            {{ __('Academics') }}
+                        </x-nav-link>
+                    @endcan
                 </div>
             </div>
 
@@ -78,6 +83,11 @@
             @can('manage-teachers')
                 <x-responsive-nav-link :href="route('teachers.index')" :active="request()->routeIs('teachers.*')">
                     {{ __('Teachers') }}
+                </x-responsive-nav-link>
+            @endcan
+            @can('manage-academics')
+                <x-responsive-nav-link :href="route('academics.index', 'academic-years')" :active="request()->routeIs('academics.*')">
+                    {{ __('Academics') }}
                 </x-responsive-nav-link>
             @endcan
         </div>

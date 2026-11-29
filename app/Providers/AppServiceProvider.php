@@ -22,5 +22,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::define('manage-teachers', fn (User $user): bool => $user->isAdministrator());
+        Gate::define('manage-academics', fn (User $user): bool => $user->isAdministrator());
     }
 }

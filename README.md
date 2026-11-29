@@ -2,7 +2,7 @@
 
 ## Grading system setup
 
-The grading system is under development. The current increment includes the grading calculator, authentication, and administrator-managed teacher accounts; class records and reports are not yet available.
+The grading system is under development. The current increment includes the grading calculator, authentication, administrator-managed teacher accounts, and academic catalogs; class records and reports are not yet available.
 
 Review the configured database and back it up before running migrations. New registrations are unapproved and cannot manage teachers. To set up the first administrator, register an account and run this command locally, replacing the argument with that account's email:
 
@@ -13,10 +13,12 @@ php artisan users:promote-administrator account@example.test
 
 Only trusted system operators should have command-line access. Administrators can create teachers or approve registered accounts from the Teachers page. No default administrator password is seeded. Existing accounts remain unapproved until explicitly assigned a role.
 
+Administrators can manage academic years, semesters, courses, year levels, sections, and subjects under Academics. Create the course and year level before its sections. A course or year level cannot be deleted while a section uses it.
+
 Run the relevant tests with:
 
 ```shell
-php artisan test tests\Feature\TeacherManagementTest.php tests\Feature\PromoteAdministratorTest.php tests\Feature\Auth\RegistrationTest.php tests\Unit\GradingCalculatorTest.php
+php artisan test tests\Feature\AcademicCatalogTest.php tests\Feature\TeacherManagementTest.php tests\Feature\PromoteAdministratorTest.php tests\Feature\Auth\RegistrationTest.php tests\Unit\GradingCalculatorTest.php
 ```
 
 <p align="center">
