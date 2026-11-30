@@ -19,6 +19,7 @@
             <div class="space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
                 <div class="flex flex-wrap gap-4 text-sm">
                     <a data-score-navigation href="{{ route('class-records.show', $classRecord) }}" class="text-indigo-700 underline">{{ __('Back to class record') }}</a>
+                    <a data-score-navigation href="{{ route('scores.summary', $classRecord) }}" class="font-medium text-indigo-700 underline">{{ __('Grade Summary') }}</a>
                     <a data-score-navigation href="{{ route('grading.show', $classRecord) }}" class="text-indigo-700 underline">{{ __('Grading configuration') }}</a>
                     <a data-score-navigation href="{{ route('scores.index', $classRecord) }}" class="text-indigo-700 underline">{{ __('Individual score entry') }}</a>
                     <a data-score-navigation href="{{ route('scores.history', $classRecord) }}" class="text-indigo-700 underline">{{ __('Score change history') }}</a>
@@ -176,43 +177,6 @@
                         @endif
                     </section>
                 @endforeach
-
-                <!-- Grade Summary Section -->
-                <section class="bg-white p-6 shadow-sm sm:rounded-lg">
-                    <h3 class="text-lg font-semibold mb-4">{{ __('Grade Summary') }}</h3>
-                    <div class="overflow-x-auto rounded-lg border border-gray-200">
-                        <table class="w-full text-sm">
-                            <thead class="bg-gray-50">
-                                <tr class="border-b">
-                                    <th class="sticky left-0 z-10 bg-gray-50 px-3 py-2 text-left font-semibold text-gray-900">{{ __('Student') }}</th>
-                                    <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Midterm') }}</th>
-                                    <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Final') }}</th>
-                                    <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Overall') }}</th>
-                                    <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Remarks') }}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse ($students as $student)
-                                    @php($studentGrades = $gradesByStudent[$student->id] ?? null)
-                                    <tr data-student-summary="{{ $student->id }}" class="border-b hover:bg-blue-50">
-                                        <td class="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-gray-900 hover:bg-blue-50">
-                                            <div class="text-sm">{{ $student->student_number }}</div>
-                                            <div class="whitespace-nowrap text-xs text-gray-600">{{ $student->last_name }}, {{ $student->first_name }}</div>
-                                        </td>
-                                        <td data-result="period-midterm" class="px-3 py-2 text-center text-sm">{{ $studentGrades['periods']['midterm']['grade'] === null ? $studentGrades['periods']['midterm']['status'] : $displayNumber($studentGrades['periods']['midterm']['grade']) }}</td>
-                                        <td data-result="period-final" class="px-3 py-2 text-center text-sm">{{ $studentGrades['periods']['final']['grade'] === null ? $studentGrades['periods']['final']['status'] : $displayNumber($studentGrades['periods']['final']['grade']) }}</td>
-                                        <td data-result="overall" class="px-3 py-2 text-center text-sm font-semibold {{ $studentGrades['overall']['remark'] === 'Passed' ? 'text-green-700' : 'text-red-700' }}">{{ $displayNumber($studentGrades['overall']['grade']) }}</td>
-                                        <td data-result="remark" class="px-3 py-2 text-center text-sm font-medium">{{ $studentGrades['overall']['remark'] }}</td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="5" class="px-3 py-4 text-center text-sm text-gray-500">{{ __('No students enrolled.') }}</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
             </div>
         </div>
     </div>
@@ -234,20 +198,6 @@
                             row.querySelector(`[data-result="${field}"]`).textContent = displayNumber(component[field]);
                         }
                     }
-                    const summary = document.querySelector(`[data-student-summary="${studentId}"]`);
-                    if (summary) {
-                        summary.querySelector(`[data-result="period-${name}"]`).textContent =
-                            period.grade === null ? period.status : displayNumber(period.grade);
-                    }
-                }
-
-                const summary = document.querySelector(`[data-student-summary="${studentId}"]`);
-                if (summary) {
-                    const overall = summary.querySelector('[data-result="overall"]');
-                    overall.textContent = displayNumber(grades.overall.grade);
-                    overall.classList.toggle('text-green-700', grades.overall.remark === 'Passed');
-                    overall.classList.toggle('text-red-700', grades.overall.remark !== 'Passed');
-                    summary.querySelector('[data-result="remark"]').textContent = grades.overall.remark;
                 }
             };
 

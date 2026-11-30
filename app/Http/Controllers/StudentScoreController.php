@@ -10,12 +10,15 @@ use App\Models\ScoreChange;
 use App\Models\Student;
 use App\Models\StudentScore;
 use App\ScoreValue;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StudentScoreController extends Controller
 {
@@ -40,17 +43,116 @@ class StudentScoreController extends Controller
         return view('scores.index', compact('classRecord', 'periods', 'students', 'student', 'scores', 'grade', 'previousStudent', 'nextStudent'));
     }
 
-    public function excel(ClassRecord $classRecord, Gradebook $gradebook): View
+    public function summary(ClassRecord $classRecord, Gradebook $gradebook): View
     {
         $classRecord->load(['subject', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
         $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
+        $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students, $gradebook);
 
+        return view('scores.summary', compact('classRecord', 'students', 'gradesByStudent'));
+    }
+
+    public function exportSummary(ClassRecord $classRecord, Gradebook $gradebook): StreamedResponse
+    {
+        $classRecord->load(['subject', 'gradingTemplate']);
+        $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
+        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
+        $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students, $gradebook);
+        $safe = fn (?string $text): string => $text !== null && preg_match('/^[=+\-@\t\r]/', $text) ? "'".$text : (string) $text;
+        $format = fn (?float $number): string => $number === null ? '' : rtrim(rtrim(number_format($number, 6, '.', ''), '0'), '.');
+
+        return response()->streamDownload(function () use ($students, $gradesByStudent, $safe, $format): void {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Student Number', 'Last Name', 'First Name', 'Midterm', 'Final', 'Overall', 'Remarks'], ',', '"', '');
+            foreach ($students as $student) {
+                $grades = $gradesByStudent[$student->id];
+                $midterm = $grades['periods']['midterm'];
+                $final = $grades['periods']['final'];
+                fputcsv($out, [
+                    $safe($student->student_number), $safe($student->last_name), $safe($student->first_name),
+                    $midterm['grade'] === null ? $midterm['status'] : $format($midterm['grade']),
+                    $final['grade'] === null ? $final['status'] : $format($final['grade']),
+                    $format($grades['overall']['grade']), $grades['overall']['remark'],
+                ], ',', '"', '');
+            }
+            fclose($out);
+        }, 'grade-summary-'.Str::slug($classRecord->subject->code).'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function exportRecord(ClassRecord $classRecord, Gradebook $gradebook): StreamedResponse
+    {
+        $classRecord->load(['subject', 'gradingTemplate']);
+        $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
+        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
+        $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students, $gradebook);
+        $scoreMap = StudentScore::query()
+            ->join('class_record_students', 'class_record_students.id', '=', 'student_scores.class_record_student_id')
+            ->where('class_record_students.class_record_id', $classRecord->id)
+            ->select('student_scores.*', 'class_record_students.student_id')
+            ->get()->keyBy(fn ($score) => $score->student_id.'-'.$score->assessment_activity_id);
+        $safe = fn (?string $text): string => $text !== null && preg_match('/^[=+\-@\t\r]/', $text) ? "'".$text : (string) $text;
+        $format = fn (mixed $number): string => $number === null ? '' : rtrim(rtrim(number_format((float) $number, 6, '.', ''), '0'), '.');
+
+        return response()->streamDownload(function () use ($periods, $students, $gradesByStudent, $scoreMap, $safe, $format): void {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            $header = ['Student Number', 'Last Name', 'First Name'];
+            foreach ($periods as $period) {
+                foreach ($period->gradingComponents as $component) {
+                    $label = $safe(ucfirst($period->name).' - '.$component->name);
+                    foreach ($component->assessmentActivities as $activity) {
+                        $header[] = $label.' - '.$safe($activity->name).' (/'.$format($activity->maximum).')';
+                    }
+                    array_push($header, $label.' Raw', $label.' Max', $label.' Weighted ('.$format($component->weight).'%)');
+                }
+                $header[] = ucfirst($period->name).' Grade';
+            }
+            array_push($header, 'Overall', 'Remarks');
+            fputcsv($out, $header, ',', '"', '');
+
+            foreach ($students as $student) {
+                $grades = $gradesByStudent[$student->id];
+                $row = [$safe($student->student_number), $safe($student->last_name), $safe($student->first_name)];
+                foreach ($periods as $period) {
+                    $periodGrades = $grades['periods'][$period->name] ?? null;
+                    foreach ($period->gradingComponents as $component) {
+                        foreach ($component->assessmentActivities as $activity) {
+                            $row[] = $format($scoreMap->get($student->id.'-'.$activity->id)?->value);
+                        }
+                        $result = $periodGrades['components'][$component->id] ?? [];
+                        array_push($row, $format($result['raw'] ?? null), $format($result['maximum'] ?? null), $format($result['weighted'] ?? null));
+                    }
+                    $row[] = $periodGrades === null ? '' : ($periodGrades['grade'] === null ? $periodGrades['status'] : $format($periodGrades['grade']));
+                }
+                array_push($row, $format($grades['overall']['grade']), $grades['overall']['remark']);
+                fputcsv($out, $row, ',', '"', '');
+            }
+            fclose($out);
+        }, 'class-record-'.Str::slug($classRecord->subject->code).'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function gradesByStudent(ClassRecord $classRecord, Collection $periods, Collection $students, Gradebook $gradebook): array
+    {
         $gradesByStudent = [];
         foreach ($students as $student) {
             $scores = StudentScore::query()->where('class_record_student_id', $student->pivot->id)->get();
             $gradesByStudent[$student->id] = $gradebook->calculate($periods, $scores, (float) ($classRecord->gradingTemplate?->base_grade ?? 50));
         }
+
+        return $gradesByStudent;
+    }
+
+    public function excel(ClassRecord $classRecord, Gradebook $gradebook): View
+    {
+        $classRecord->load(['subject', 'gradingTemplate']);
+        $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
+        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
+        $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students, $gradebook);
 
         $scores = StudentScore::query()
             ->join('class_record_students', 'class_record_students.id', '=', 'student_scores.class_record_student_id')

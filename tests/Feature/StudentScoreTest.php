@@ -182,7 +182,31 @@ test('the class grading base applies to both period grades and their overall ave
         ->assertJsonPath('grades.periods.final.grade', 72)
         ->assertJsonPath('grades.overall.grade', 69.75);
     $this->actingAs($record->teacher)->get(route('scores.index', $record))->assertSee('67.5')->assertSee('72');
-    $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertSee('67.5')->assertSee('72');
+    $this->actingAs($record->teacher)->get(route('scores.summary', $record))->assertOk()->assertSee('67.5')->assertSee('72')->assertSee('69.75');
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertOk()->assertDontSee('data-student-summary', false);
+});
+
+test('the grade summary exports as csv with grades and remarks', function () {
+    extract(scoreFixture());
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5']);
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.summary.export', $record))->assertOk();
+    $csv = $response->streamedContent();
+
+    expect($response->headers->get('content-type'))->toContain('text/csv')
+        ->and($csv)->toContain('Overall', 'Remarks')->toContain($student->student_number);
+});
+
+test('the full class record exports every activity score with component totals', function () {
+    extract(scoreFixture());
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5']);
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.export', $record))->assertOk();
+    $lines = explode("\n", trim($response->streamedContent()));
+
+    expect($lines)->toHaveCount(2)
+        ->and($lines[0])->toContain($midActivity->name, 'Raw', 'Weighted', 'Midterm Grade', 'Overall')
+        ->and($lines[1])->toContain($student->student_number, '5');
 });
 
 test('zero blank and edits are distinct and each real change is audited', function () {
