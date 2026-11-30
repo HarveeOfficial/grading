@@ -128,21 +128,18 @@ class ClassRecordController extends Controller
     public function removeStudent(ClassRecord $classRecord, Student $student): RedirectResponse
     {
         Gate::authorize('update', $classRecord);
-        $removed = DB::transaction(function () use ($classRecord, $student): ?int {
+        DB::transaction(function () use ($classRecord, $student): void {
             $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
             $enrollment = DB::table('class_record_students')->where('class_record_id', $record->id)
                 ->where('student_id', $student->id)->first();
             abort_if($enrollment === null, 404);
-            if (StudentScore::query()->where('class_record_student_id', $enrollment->id)->exists()) {
-                return null;
-            }
+            $scoreIds = StudentScore::query()->where('class_record_student_id', $enrollment->id)->select('id');
+            DB::table('score_changes')->whereIn('student_score_id', $scoreIds)->delete();
+            StudentScore::query()->where('class_record_student_id', $enrollment->id)->delete();
 
-            return $record->students()->detach($student->id);
+            $record->students()->detach($student->id);
         });
-        if ($removed === null) {
-            return back()->with('error', 'This student has score history and cannot be removed from the class record.');
-        }
 
-        return back()->with('status', 'Student removed from the class record.');
+        return back()->with('status', 'Student and their scores removed from the class record.');
     }
 }

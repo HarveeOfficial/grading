@@ -47,8 +47,8 @@ class StudentScoreController extends Controller
     {
         $classRecord->load(['subject', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
-        $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students, $gradebook);
+        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->paginate(15)->withQueryString();
+        $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students->getCollection(), $gradebook);
 
         return view('scores.summary', compact('classRecord', 'students', 'gradesByStudent'));
     }
@@ -151,12 +151,13 @@ class StudentScoreController extends Controller
     {
         $classRecord->load(['subject', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
-        $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students, $gradebook);
+        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->paginate(15)->withQueryString();
+        $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students->getCollection(), $gradebook);
 
         $scores = StudentScore::query()
             ->join('class_record_students', 'class_record_students.id', '=', 'student_scores.class_record_student_id')
             ->where('class_record_students.class_record_id', $classRecord->id)
+            ->whereIn('class_record_students.student_id', $students->pluck('id'))
             ->select('student_scores.*', 'class_record_students.student_id')
             ->get();
 

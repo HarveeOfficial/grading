@@ -56,7 +56,7 @@
                                 <td class="px-3 py-3">{{ $student->trashed() ? __('Archived') : __('Active') }}</td>
                                 @can('update', $classRecord)
                                     <td class="px-3 py-3">
-                                        <form method="POST" action="{{ route('class-records.students.destroy', [$classRecord, $student->id]) }}" onsubmit="return confirm('{{ __('Remove this student from the class record?') }}')">
+                                        <form method="POST" action="{{ route('class-records.students.destroy', [$classRecord, $student->id]) }}" onsubmit="return confirm('{{ __('Remove this student and permanently delete ALL their scores and score history in this class record? This cannot be undone.') }}')">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="text-red-700 underline">{{ __('Remove') }}</button>

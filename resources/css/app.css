@@ -1,3 +1,51 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+    body {
+        @apply bg-slate-50 text-slate-800;
+    }
+}
+
+@layer components {
+    /* Cards: every white panel on a page */
+    main .bg-white.shadow-sm {
+        @apply rounded-2xl border border-slate-200;
+    }
+
+    /* Tables */
+    main table thead {
+        @apply bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500;
+    }
+
+    main table tbody tr:hover {
+        @apply bg-indigo-50/40;
+    }
+
+    main table tr.border-b {
+        @apply border-slate-100;
+    }
+
+    /* Form controls */
+    main input[type='text'],
+    main input[type='email'],
+    main input[type='password'],
+    main input[type='number'],
+    main input[type='search'],
+    main select,
+    main textarea {
+        @apply rounded-lg border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500;
+    }
+
+    /* Legacy dark buttons use the brand colour */
+    a.bg-gray-800,
+    button.bg-gray-800 {
+        @apply rounded-lg bg-indigo-600 shadow-sm hover:bg-indigo-500;
+    }
+
+    main a.text-indigo-700.underline,
+    main a.text-gray-600.underline {
+        @apply decoration-indigo-300 underline-offset-2 hover:text-indigo-500;
+    }
+}

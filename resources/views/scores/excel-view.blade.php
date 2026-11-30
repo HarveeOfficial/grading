@@ -177,6 +177,7 @@
                         @endif
                     </section>
                 @endforeach
+                <div data-score-pagination>{{ $students->links() }}</div>
             </div>
         </div>
     </div>
@@ -356,7 +357,7 @@
                 }
             };
 
-            document.querySelectorAll('[data-score-navigation]').forEach(link => {
+            document.querySelectorAll('[data-score-navigation], [data-score-pagination] a[href]').forEach(link => {
                 link.addEventListener('click', event => {
                     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                     event.preventDefault();

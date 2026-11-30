@@ -15,14 +15,15 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="font-sans text-gray-900 antialiased">
-        <div class="min-h-screen flex flex-col sm:justify-center items-center pt-6 sm:pt-0 bg-gray-100">
-            <div>
-                <a href="/">
-                    <x-application-logo class="w-20 h-20 fill-current text-gray-500" />
-                </a>
-            </div>
+        <div class="min-h-screen flex flex-col sm:justify-center items-center px-4 py-10 bg-gradient-to-br from-indigo-50 via-slate-50 to-sky-50">
+            <a href="/" class="flex items-center gap-2 text-xl font-bold text-indigo-700">
+                <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white shadow">
+                    <x-application-logo class="h-6 w-6" />
+                </span>
+                {{ config('app.name', 'Grading') }}
+            </a>
 
-            <div class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white shadow-md overflow-hidden sm:rounded-lg">
+            <div class="w-full sm:max-w-md mt-6 px-6 py-6 bg-white border border-slate-200 shadow-lg overflow-hidden rounded-2xl">
                 {{ $slot }}
             </div>
         </div>

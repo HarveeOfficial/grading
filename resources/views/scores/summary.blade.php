@@ -49,6 +49,7 @@
                     </table>
                 </div>
             </section>
+            <div>{{ $students->links() }}</div>
         </div>
     </div>
 </x-app-layout>

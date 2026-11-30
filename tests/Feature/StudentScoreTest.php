@@ -209,6 +209,18 @@ test('the full class record exports every activity score with component totals',
         ->and($lines[1])->toContain($student->student_number, '5');
 });
 
+test('the score sheet and grade summary paginate students', function () {
+    extract(scoreFixture());
+    $others = Student::factory()->count(15)->create(['section_id' => $record->section_id]);
+    $record->students()->attach($others);
+
+    foreach (['scores.excel', 'scores.summary'] as $name) {
+        $this->actingAs($record->teacher)->get(route($name, $record))->assertOk()->assertSee('page=2', false);
+        $this->actingAs($record->teacher)->get(route($name, [$record, 'page' => 2]))->assertOk()->assertDontSee('page=3', false);
+    }
+    expect(substr_count($this->actingAs($record->teacher)->get(route('scores.summary', $record))->getContent(), 'class="border-b hover:bg-blue-50"'))->toBe(15);
+});
+
 test('zero blank and edits are distinct and each real change is audited', function () {
     extract(scoreFixture());
     $url = route('scores.store', [$record, $student, $midActivity]);
@@ -274,20 +286,35 @@ test('only owners can edit scores and only enrolled students and matching activi
     $this->assertDatabaseCount('score_changes', 0);
 });
 
-test('score history protects enrollments and activities and prevents incompatible configuration edits', function () {
+test('deleting an activity, component or enrolled student erases their scores and history', function () {
+    extract(scoreFixture());
+    $teacher = $record->teacher;
+    $this->actingAs($teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '8'])->assertOk();
+    $this->actingAs($teacher)->postJson(route('scores.store', [$record, $student, $finalActivity]), ['score' => '8'])->assertOk();
+    $this->actingAs($teacher)->delete(route('grading.activities.destroy', [$record, $midterm, $midComponent, $midActivity]))->assertSessionHas('status');
+    $this->assertDatabaseMissing('assessment_activities', ['id' => $midActivity->id]);
+    $this->assertDatabaseCount('student_scores', 1);
+    $this->assertDatabaseCount('score_changes', 1);
+
+    $this->actingAs($teacher)->delete(route('grading.components.destroy', [$record, $final, $finalComponent]))->assertSessionHas('status');
+    $this->assertDatabaseCount('student_scores', 0);
+    $this->assertDatabaseCount('score_changes', 0);
+
+    $newActivity = AssessmentActivity::factory()->create(['grading_component_id' => $midComponent->id, 'maximum' => 10]);
+    $this->actingAs($teacher)->postJson(route('scores.store', [$record, $student, $newActivity]), ['score' => '4'])->assertOk();
+    $this->actingAs($teacher)->delete(route('class-records.students.destroy', [$record, $student]))->assertSessionHas('status');
+    $this->assertDatabaseCount('student_scores', 0);
+    $this->assertDatabaseCount('score_changes', 0);
+    $this->assertDatabaseMissing('class_record_students', ['class_record_id' => $record->id, 'student_id' => $student->id]);
+});
+
+test('score history prevents incompatible configuration edits', function () {
     extract(scoreFixture());
     $teacher = $record->teacher;
     $this->actingAs($teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '8'])->assertOk();
     $activityUrl = route('grading.activities.update', [$record, $midterm, $midComponent, $midActivity]);
     $data = ['name' => 'Quiz 1', 'maximum' => '7', 'allow_negative' => '0', 'include_in_raw' => '1', 'include_in_maximum' => '1'];
     $this->actingAs($teacher)->put($activityUrl, $data)->assertSessionHasErrors('maximum');
-    $this->actingAs($teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => null])->assertOk();
-    $this->actingAs($teacher)->delete(route('grading.activities.destroy', [$record, $midterm, $midComponent, $midActivity]))->assertSessionHas('error');
-    $this->actingAs($teacher)->delete(route('grading.components.destroy', [$record, $midterm, $midComponent]))->assertSessionHas('error');
-    $this->actingAs($teacher)->delete(route('class-records.students.destroy', [$record, $student]))->assertSessionHas('error');
-    $this->assertDatabaseHas('assessment_activities', ['id' => $midActivity->id]);
-    $this->assertDatabaseHas('class_record_students', ['class_record_id' => $record->id, 'student_id' => $student->id]);
-    $this->assertDatabaseCount('score_changes', 2);
 });
 
 test('negative score configuration cannot be disabled while a negative score exists', function () {

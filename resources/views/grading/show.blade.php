@@ -62,7 +62,7 @@
                                     @can('update', $classRecord)
                                         <div class="flex flex-wrap gap-3 text-sm">
                                             <a class="text-indigo-700 underline" href="{{ route('grading.components.edit', [$classRecord, $period, $component]) }}">{{ __('Edit component') }}</a>
-                                            <form method="POST" action="{{ route('grading.components.destroy', [$classRecord, $period, $component]) }}" onsubmit="return confirm('{{ __('Delete this component and all its activities?') }}')">
+                                            <form method="POST" action="{{ route('grading.components.destroy', [$classRecord, $period, $component]) }}" onsubmit="return confirm('{{ __('Permanently delete this component, all its activities and ALL their scores and score history? This cannot be undone.') }}')">
                                                 @csrf @method('DELETE')
                                                 <button class="text-red-700 underline" type="submit">{{ __('Delete') }}</button>
                                             </form>
@@ -91,7 +91,7 @@
                                                         <td class="px-2 py-2">
                                                             <div class="flex gap-3">
                                                                 <a class="text-indigo-700 underline" href="{{ route('grading.activities.edit', [$classRecord, $period, $component, $activity]) }}">{{ __('Edit') }}</a>
-                                                                <form method="POST" action="{{ route('grading.activities.destroy', [$classRecord, $period, $component, $activity]) }}" onsubmit="return confirm('{{ __('Delete this activity?') }}')">
+                                                                <form method="POST" action="{{ route('grading.activities.destroy', [$classRecord, $period, $component, $activity]) }}" onsubmit="return confirm('{{ __('Permanently delete this activity and ALL its scores and score history? This cannot be undone.') }}')">
                                                                     @csrf @method('DELETE')
                                                                     <button class="text-red-700 underline" type="submit">{{ __('Delete') }}</button>
                                                                 </form>

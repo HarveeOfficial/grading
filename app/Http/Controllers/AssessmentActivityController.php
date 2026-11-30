@@ -60,20 +60,15 @@ class AssessmentActivityController extends Controller
 
     public function destroy(ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent, AssessmentActivity $assessmentActivity): RedirectResponse
     {
-        $deleted = DB::transaction(function () use ($classRecord, $assessmentActivity): bool {
+        DB::transaction(function () use ($classRecord, $assessmentActivity): void {
             ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
             $activity = $assessmentActivity->refresh();
-            if ($activity->scores()->exists()) {
-                return false;
-            }
+            $scoreIds = DB::table('student_scores')->where('assessment_activity_id', $activity->id)->select('id');
+            DB::table('score_changes')->whereIn('student_score_id', $scoreIds)->delete();
+            DB::table('student_scores')->where('assessment_activity_id', $activity->id)->delete();
             $activity->delete();
-
-            return true;
         });
 
-        return redirect()->route('grading.show', $classRecord)->with(
-            $deleted ? 'status' : 'error',
-            $deleted ? 'Assessment activity deleted.' : 'This activity has score history and cannot be deleted.',
-        );
+        return redirect()->route('grading.show', $classRecord)->with('status', 'Assessment activity and its scores deleted.');
     }
 }
