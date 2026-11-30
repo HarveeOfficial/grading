@@ -65,16 +65,22 @@ class StudentScoreController extends Controller
         return response()->streamDownload(function () use ($students, $gradesByStudent, $safe, $format): void {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Student Number', 'Last Name', 'First Name', 'Midterm', 'Final', 'Overall', 'Remarks'], ',', '"', '');
+            fputcsv($out, ['Student Number', 'Last Name', 'First Name', 'Midterm', 'Final', 'Overall', 'Exceptions', 'Remarks'], ',', '"', '');
             foreach ($students as $student) {
                 $grades = $gradesByStudent[$student->id];
                 $midterm = $grades['periods']['midterm'];
                 $final = $grades['periods']['final'];
+                $exceptions = [];
+                foreach (['midterm', 'final'] as $periodName) {
+                    if ($grades['periods'][$periodName]['missing']) {
+                        $exceptions[] = ucfirst($periodName).': Missing score(s).';
+                    }
+                }
                 fputcsv($out, [
                     $safe($student->student_number), $safe($student->last_name), $safe($student->first_name),
                     $midterm['grade'] === null ? $midterm['status'] : $format($midterm['grade']),
                     $final['grade'] === null ? $final['status'] : $format($final['grade']),
-                    $format($grades['overall']['grade']), $grades['overall']['remark'],
+                    $format($grades['overall']['grade']), implode('; ', $exceptions), $grades['overall']['remark'],
                 ], ',', '"', '');
             }
             fclose($out);
@@ -108,8 +114,9 @@ class StudentScoreController extends Controller
                     array_push($header, $label.' Raw', $label.' Max', $label.' Weighted ('.$format($component->weight).'%)');
                 }
                 $header[] = ucfirst($period->name).' Grade';
+                $header[] = ucfirst($period->name).' Exception';
             }
-            array_push($header, 'Overall', 'Remarks');
+            array_push($header, 'Overall', 'Overall Exception', 'Remarks');
             fputcsv($out, $header, ',', '"', '');
 
             foreach ($students as $student) {
@@ -125,8 +132,9 @@ class StudentScoreController extends Controller
                         array_push($row, $format($result['raw'] ?? null), $format($result['maximum'] ?? null), $format($result['weighted'] ?? null));
                     }
                     $row[] = $periodGrades === null ? '' : ($periodGrades['grade'] === null ? $periodGrades['status'] : $format($periodGrades['grade']));
+                    $row[] = ($periodGrades['missing'] ?? false) ? 'Missing score(s).' : '';
                 }
-                array_push($row, $format($grades['overall']['grade']), $grades['overall']['remark']);
+                array_push($row, $format($grades['overall']['grade']), $grades['overall']['missing'] ? 'Missing score(s).' : '', $grades['overall']['remark']);
                 fputcsv($out, $row, ',', '"', '');
             }
             fclose($out);

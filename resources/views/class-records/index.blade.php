@@ -17,6 +17,16 @@
                         <x-input-error :messages="$errors->get('search')" class="mt-2" />
                     </div>
                     <div>
+                        <x-input-label for="subject_id" :value="__('Subject taught')" />
+                        <select id="subject_id" name="subject_id" class="mt-1 block rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            <option value="">{{ __('All subjects') }}</option>
+                            @foreach ($subjects as $subject)
+                                <option value="{{ $subject->id }}" @selected(($filters['subject_id'] ?? null) == $subject->id)>{{ $subject->code }} - {{ $subject->title }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('subject_id')" class="mt-2" />
+                    </div>
+                    <div>
                         <x-section-select :sections="$sections" :label="__('Course, year and section')" :placeholder="__('All sections')" :selected="$filters['section_id'] ?? null" />
                         <x-input-error :messages="$errors->get('section_id')" class="mt-2" />
                     </div>

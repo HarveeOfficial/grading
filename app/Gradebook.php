@@ -21,23 +21,15 @@ class Gradebook
         $results = [];
         foreach ([GradingPeriod::MIDTERM, GradingPeriod::FINAL] as $name) {
             $period = $periods->firstWhere('name', $name);
-            $ready = $period !== null && $period->gradingComponents->isNotEmpty()
-                && $period->gradingComponents->every(fn ($component) => $component->assessmentActivities->isNotEmpty()
-                    && $component->assessmentActivities->contains('include_in_maximum', true));
+            $components = [];
+            $configured = $period !== null && $period->gradingComponents->isNotEmpty();
+            $complete = true;
+            $missing = false;
+            $calculable = true;
+            $weightedTotal = 0.0;
 
-            if (! $ready) {
-                $components = [];
-                foreach ($period?->gradingComponents ?? [] as $component) {
-                    $components[$component->id] = ['raw' => null, 'maximum' => null, 'weighted' => null];
-                }
-                $results[$name] = ['status' => 'Not configured', 'grade' => null, 'components' => $components];
-
-                continue;
-            }
-
-            $components = $period->gradingComponents->map(fn ($component) => [
-                'weight' => (float) $component->weight,
-                'activities' => $component->assessmentActivities->map(function ($activity) use ($scores): array {
+            foreach ($period?->gradingComponents ?? [] as $component) {
+                $activities = $component->assessmentActivities->map(function ($activity) use ($scores): array {
                     $value = $scores->get($activity->id)?->value;
 
                     return [
@@ -47,19 +39,42 @@ class Gradebook
                         'include_in_raw' => $activity->include_in_raw,
                         'include_in_maximum' => $activity->include_in_maximum,
                     ];
-                })->all(),
-            ])->all();
-            $computed = $this->calculator->period($components, $base);
-            $componentResults = [];
-            foreach ($period->gradingComponents->values() as $index => $component) {
-                $componentResults[$component->id] = $computed['components'][$index];
+                })->all();
+
+                if ($activities === [] || ! $component->assessmentActivities->contains('include_in_maximum', true)) {
+                    $configured = false;
+                    $complete = false;
+                    $calculable = false;
+                    $components[$component->id] = ['raw' => null, 'maximum' => null, 'weighted' => null, 'missing' => false];
+
+                    continue;
+                }
+
+                $computed = $this->calculator->period([[
+                    'weight' => (float) $component->weight,
+                    'activities' => $activities,
+                ]], $base);
+                $componentResult = $computed['components'][0];
+                $components[$component->id] = $componentResult;
+                if ($componentResult['missing']) {
+                    $complete = false;
+                    $missing = true;
+                }
+                $weightedTotal += $componentResult['weighted'];
             }
-            $results[$name] = ['status' => $computed['status'], 'grade' => $computed['grade'], 'components' => $componentResults];
+
+            $results[$name] = [
+                'status' => ! $configured ? 'Not configured' : ($complete ? 'Complete' : 'INC'),
+                'grade' => $configured && $calculable ? $weightedTotal / 2 + $base : null,
+                'missing' => $missing,
+                'components' => $components,
+            ];
         }
 
         $overall = $results[GradingPeriod::MIDTERM]['status'] === 'Not configured' || $results[GradingPeriod::FINAL]['status'] === 'Not configured'
             ? ['grade' => null, 'remark' => 'Not configured']
             : $this->calculator->overall($results[GradingPeriod::MIDTERM]['grade'], $results[GradingPeriod::FINAL]['grade']);
+        $overall['missing'] = $results[GradingPeriod::MIDTERM]['missing'] || $results[GradingPeriod::FINAL]['missing'];
 
         return ['periods' => $results, 'overall' => $overall];
     }

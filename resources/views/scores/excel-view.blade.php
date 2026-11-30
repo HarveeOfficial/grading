@@ -24,8 +24,7 @@
                     <a data-score-navigation href="{{ route('scores.index', $classRecord) }}" class="text-indigo-700 underline">{{ __('Individual score entry') }}</a>
                     <a data-score-navigation href="{{ route('scores.history', $classRecord) }}" class="text-indigo-700 underline">{{ __('Score change history') }}</a>
                 </div>
-                <p class="text-sm text-gray-600">{{ __('Scores save automatically. Click a cell to enter scores. Blank means missing; zero is a score.') }}</p>
-                <p class="text-sm text-gray-600">{{ __('A period is incomplete until all its activities have scores. Enter zero for a score of zero.') }}</p>
+                <p class="text-sm text-gray-600">{{ __('Scores save automatically. Click a cell to enter scores. Blank scores count as zero and are flagged as missing.') }}</p>
                 <p data-navigation-status role="alert" class="text-sm text-red-700"></p>
             </div>
 
@@ -90,7 +89,7 @@
                                 <div id="component-panel-{{ $component->id }}" role="tabpanel" aria-labelledby="component-tab-{{ $component->id }}"
                                     x-show="activeComponents['{{ $periodName }}'] === {{ $component->id }}" class="space-y-3">
                                     <div class="flex flex-wrap items-baseline justify-between gap-2">
-                                        <h4 class="font-semibold">{{ $component->name }} <span class="font-normal text-gray-500">({{ $component->weight }}%)</span></h4>
+                                        <h4 class="font-semibold">{{ $component->name }} <span class="font-normal text-gray-500">({{ $displayNumber((float) $component->weight) }}%)</span></h4>
                                         @can('update', $classRecord)
                                             <details @if (old('activity_component') == $component->id) open @endif>
                                                 <summary class="cursor-pointer text-sm font-medium text-indigo-700">{{ __('+ Add activity') }}</summary>
@@ -129,6 +128,7 @@
                                                     <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Raw') }}</th>
                                                     <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Max') }}</th>
                                                     <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Weighted') }}</th>
+                                                    <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Exception') }}</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -163,6 +163,7 @@
                                                         <td data-result="raw" class="px-3 py-2 text-center text-sm font-medium">{{ $displayNumber($componentResult['raw'] ?? null) }}</td>
                                                         <td data-result="maximum" class="px-3 py-2 text-center text-sm font-medium">{{ $displayNumber($componentResult['maximum'] ?? null) }}</td>
                                                         <td data-result="weighted" class="px-3 py-2 text-center text-sm font-medium text-indigo-700">{{ $displayNumber($componentResult['weighted'] ?? null) }}</td>
+                                                        <td data-result="exception" role="status" class="px-3 py-2 text-center text-xs text-amber-700">{{ ($componentResult['missing'] ?? false) ? __('Missing score(s).') : '' }}</td>
                                                     </tr>
                                                 @empty
                                                     <tr>
@@ -198,6 +199,7 @@
                         for (const field of ['raw', 'maximum', 'weighted']) {
                             row.querySelector(`[data-result="${field}"]`).textContent = displayNumber(component[field]);
                         }
+                        row.querySelector('[data-result="exception"]').textContent = component.missing ? 'Missing score(s).' : '';
                     }
                 }
             };

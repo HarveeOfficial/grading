@@ -29,7 +29,7 @@ class SaveGradingComponentRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:100'],
-            'weight' => ['required', 'numeric', 'decimal:0,6', 'min:0', 'max:100'],
+            'weight' => ['required', 'integer', 'min:0', 'max:100'],
         ];
     }
 }

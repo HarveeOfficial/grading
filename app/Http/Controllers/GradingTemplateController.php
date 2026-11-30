@@ -43,7 +43,7 @@ class GradingTemplateController extends Controller
     public function update(Request $request, ClassRecord $classRecord): RedirectResponse
     {
         $data = $request->validate([
-            'base_grade' => ['required', 'numeric', 'decimal:0,6', 'min:0', 'max:100'],
+            'base_grade' => ['required', 'integer', 'min:0', 'max:100'],
         ]);
 
         DB::transaction(function () use ($classRecord, $data): void {

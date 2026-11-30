@@ -8,7 +8,7 @@ class GradingCalculator
 {
     /**
      * @param  list<array{weight: int|float, activities: list<array{maximum: int|float, score: int|float|null, allow_negative?: bool, include_in_raw?: bool, include_in_maximum?: bool}>}>  $components
-     * @return array{components: list<array{raw: float, maximum: float, weighted: float|null}>, grade: float|null, status: 'Complete'|'INC'}
+     * @return array{components: list<array{raw: float, maximum: float, weighted: float, missing: bool}>, grade: float, status: 'Complete'|'INC', missing: bool}
      */
     public function period(array $components, float $base = 50.0): array
     {
@@ -21,7 +21,7 @@ class GradingCalculator
 
         $results = [];
         $weightedTotal = 0.0;
-        $complete = true;
+        $missing = false;
 
         foreach ($components as $component) {
             $weight = $this->number($component['weight'], 'Component weight');
@@ -31,7 +31,7 @@ class GradingCalculator
 
             $raw = 0.0;
             $maximum = 0.0;
-            $componentComplete = true;
+            $componentMissing = false;
 
             foreach ($component['activities'] as $activity) {
                 $activityMaximum = $this->number($activity['maximum'], 'Activity maximum');
@@ -44,12 +44,13 @@ class GradingCalculator
                 }
 
                 if ($activity['score'] === null) {
-                    $componentComplete = false;
-
-                    continue;
+                    $componentMissing = true;
+                    $missing = true;
+                    $score = 0.0;
+                } else {
+                    $score = $this->number($activity['score'], 'Activity score');
                 }
 
-                $score = $this->number($activity['score'], 'Activity score');
                 if ($score > $activityMaximum || ($score < 0 && ! ($activity['allow_negative'] ?? false))) {
                     throw new InvalidArgumentException('Activity score is outside the permitted range.');
                 }
@@ -63,20 +64,16 @@ class GradingCalculator
                 throw new InvalidArgumentException('A component must have a positive included maximum.');
             }
 
-            $weighted = $componentComplete ? $raw / $maximum * $weight : null;
-            $results[] = ['raw' => $raw, 'maximum' => $maximum, 'weighted' => $weighted];
-
-            if ($weighted === null) {
-                $complete = false;
-            } else {
-                $weightedTotal += $weighted;
-            }
+            $weighted = $raw / $maximum * $weight;
+            $results[] = ['raw' => $raw, 'maximum' => $maximum, 'weighted' => $weighted, 'missing' => $componentMissing];
+            $weightedTotal += $weighted;
         }
 
         return [
             'components' => $results,
-            'grade' => $complete ? $weightedTotal / 2 + $base : null,
-            'status' => $complete ? 'Complete' : 'INC',
+            'grade' => $weightedTotal / 2 + $base,
+            'status' => $missing ? 'INC' : 'Complete',
+            'missing' => $missing,
         ];
     }
 

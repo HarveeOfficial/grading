@@ -25,7 +25,7 @@ test('calculates the workbook example without rounding when an originally blank 
         ->and($overall['remark'])->toBe('Passed');
 });
 
-test('marks missing scores incomplete while preserving entered totals', function () {
+test('calculates missing scores as zero and marks the result incomplete', function () {
     $calculator = new GradingCalculator;
     $period = $calculator->period([
         ['weight' => 30, 'activities' => [
@@ -35,10 +35,11 @@ test('marks missing scores incomplete while preserving entered totals', function
     ]);
     $overall = $calculator->overall($period['grade'], 80);
 
-    expect($period['components'][0])->toBe(['raw' => 0.0, 'maximum' => 30.0, 'weighted' => null])
-        ->and($period['grade'])->toBeNull()
+    expect($period['components'][0])->toBe(['raw' => 0.0, 'maximum' => 30.0, 'weighted' => 0.0, 'missing' => true])
+        ->and($period['grade'])->toBe(50.0)
         ->and($period['status'])->toBe('INC')
-        ->and($overall)->toBe(['grade' => null, 'remark' => 'INC']);
+        ->and($period['missing'])->toBeTrue()
+        ->and($overall)->toBe(['grade' => 65.0, 'remark' => 'Failed']);
 });
 
 test('sums multiple activities before weighting a complete component', function () {
@@ -113,7 +114,7 @@ test('preserves independent raw score and maximum dependencies', function () {
         ->and($result['status'])->toBe('Complete');
 });
 
-test('marks excluded activities with missing scores incomplete', function () {
+test('marks excluded activities with missing scores incomplete while calculating their grade as zero', function () {
     $result = (new GradingCalculator)->period([
         ['weight' => 10, 'activities' => [
             ['maximum' => 15, 'score' => 15],
@@ -121,7 +122,9 @@ test('marks excluded activities with missing scores incomplete', function () {
         ]],
     ]);
 
-    expect($result['status'])->toBe('INC')->and($result['grade'])->toBeNull();
+    expect($result['status'])->toBe('INC')
+        ->and($result['missing'])->toBeTrue()
+        ->and($result['grade'])->toEqualWithDelta(50 + (15 / 18 * 10) / 2, 0.000000000001);
 });
 
 test('rejects a component with no included maximum', function () {

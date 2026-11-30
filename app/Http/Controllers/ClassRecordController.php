@@ -25,6 +25,7 @@ class ClassRecordController extends Controller
         Gate::authorize('viewAny', ClassRecord::class);
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
+            'subject_id' => ['nullable', 'integer', 'exists:subjects,id'],
             'section_id' => ['nullable', 'integer', 'exists:sections,id'],
             'academic_year_id' => ['nullable', 'integer', 'exists:academic_years,id'],
             'semester_id' => ['nullable', 'integer', 'exists:semesters,id'],
@@ -37,15 +38,31 @@ class ClassRecordController extends Controller
             ->when($search !== null && $search !== '', fn ($query) => $query->whereHas('subject', fn ($query) => $query
                 ->where(fn ($query) => $query->where('code', 'like', '%'.$search.'%')
                     ->orWhere('title', 'like', '%'.$search.'%'))))
+            ->when($filters['subject_id'] ?? null, fn ($query, $subject) => $query->where('subject_id', $subject))
             ->when($filters['section_id'] ?? null, fn ($query, $section) => $query->where('section_id', $section))
             ->when($filters['academic_year_id'] ?? null, fn ($query, $year) => $query->where('academic_year_id', $year))
             ->when($filters['semester_id'] ?? null, fn ($query, $semester) => $query->where('semester_id', $semester))
-            ->latest('id')->paginate(20)->withQueryString();
+            ->join('sections', 'sections.id', '=', 'class_records.section_id')
+            ->join('courses', 'courses.id', '=', 'sections.course_id')
+            ->join('year_levels', 'year_levels.id', '=', 'sections.year_level_id')
+            ->select('class_records.*')
+            ->orderBy('courses.code')
+            ->orderBy('year_levels.name')
+            ->orderBy('sections.name')
+            ->orderBy('class_records.id')
+            ->paginate(20)->withQueryString();
+        $subjects = Subject::query()
+            ->when(! $request->user()->isAdministrator(), fn ($query) => $query->whereIn('id', ClassRecord::query()
+                ->where('teacher_id', $request->user()->id)
+                ->select('subject_id')))
+            ->orderBy('code')
+            ->get();
 
         return view('class-records.index', [
             'records' => $records,
             'filters' => $filters,
             'sections' => Section::orderedForSelection(),
+            'subjects' => $subjects,
             'years' => AcademicYear::orderBy('name')->get(),
             'semesters' => Semester::orderBy('name')->get(),
         ]);

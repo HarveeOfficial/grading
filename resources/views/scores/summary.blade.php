@@ -35,9 +35,24 @@
                                         <div class="text-sm">{{ $student->student_number }}</div>
                                         <div class="whitespace-nowrap text-xs text-gray-600">{{ $student->last_name }}, {{ $student->first_name }}</div>
                                     </td>
-                                    <td class="px-3 py-2 text-center text-sm">{{ $studentGrades['periods']['midterm']['grade'] === null ? $studentGrades['periods']['midterm']['status'] : $displayNumber($studentGrades['periods']['midterm']['grade']) }}</td>
-                                    <td class="px-3 py-2 text-center text-sm">{{ $studentGrades['periods']['final']['grade'] === null ? $studentGrades['periods']['final']['status'] : $displayNumber($studentGrades['periods']['final']['grade']) }}</td>
-                                    <td class="px-3 py-2 text-center text-sm font-semibold {{ $studentGrades['overall']['remark'] === 'Passed' ? 'text-green-700' : 'text-red-700' }}">{{ $displayNumber($studentGrades['overall']['grade']) }}</td>
+                                    <td class="px-3 py-2 text-center text-sm">
+                                        <div>{{ $studentGrades['periods']['midterm']['grade'] === null ? $studentGrades['periods']['midterm']['status'] : $displayNumber($studentGrades['periods']['midterm']['grade']) }}</div>
+                                        @if ($studentGrades['periods']['midterm']['missing'])
+                                            <div class="text-xs text-amber-700">{{ __('Missing score(s).') }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2 text-center text-sm">
+                                        <div>{{ $studentGrades['periods']['final']['grade'] === null ? $studentGrades['periods']['final']['status'] : $displayNumber($studentGrades['periods']['final']['grade']) }}</div>
+                                        @if ($studentGrades['periods']['final']['missing'])
+                                            <div class="text-xs text-amber-700">{{ __('Missing score(s).') }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2 text-center text-sm font-semibold {{ $studentGrades['overall']['remark'] === 'Passed' ? 'text-green-700' : 'text-red-700' }}">
+                                        <div>{{ $displayNumber($studentGrades['overall']['grade']) }}</div>
+                                        @if ($studentGrades['overall']['missing'])
+                                            <div class="text-xs font-normal text-amber-700">{{ __('Missing score(s).') }}</div>
+                                        @endif
+                                    </td>
                                     <td class="px-3 py-2 text-center text-sm font-medium">{{ $studentGrades['overall']['remark'] }}</td>
                                 </tr>
                             @empty

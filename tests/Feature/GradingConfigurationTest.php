@@ -31,12 +31,14 @@ test('only the owning teacher can change the class grading base', function () {
     $this->actingAs($record->teacher)->post(route('grading.store', $other));
 
     expect((float) $record->gradingTemplate->base_grade)->toBe(50.0);
-    $this->actingAs($record->teacher)->put(route('grading.update', $record), ['base_grade' => '60.123456'])
+    $this->actingAs($record->teacher)->get(route('grading.show', $record))
+        ->assertOk()->assertSee('id="base_grade"', false)->assertSee('step="1"', false)->assertSee('value="50"', false);
+    $this->actingAs($record->teacher)->put(route('grading.update', $record), ['base_grade' => '60'])
         ->assertRedirect(route('grading.show', $record))->assertSessionHasNoErrors();
-    expect((float) $record->gradingTemplate->fresh()->base_grade)->toBe(60.123456)
+    expect((float) $record->gradingTemplate->fresh()->base_grade)->toBe(60.0)
         ->and((float) $other->gradingTemplate->base_grade)->toBe(50.0);
 
-    foreach (['-1', '100.000001', '1.1234567', 'invalid', ''] as $base) {
+    foreach (['-1', '101', '60.5', 'invalid', ''] as $base) {
         $this->actingAs($record->teacher)->put(route('grading.update', $record), ['base_grade' => $base])
             ->assertSessionHasErrors('base_grade');
     }
@@ -48,7 +50,7 @@ test('only the owning teacher can change the class grading base', function () {
         ->put(route('grading.update', $record), ['base_grade' => 70])->assertNotFound();
     $this->actingAs(User::factory()->administrator()->create())
         ->put(route('grading.update', $record), ['base_grade' => 70])->assertNotFound();
-    expect((float) $record->gradingTemplate->fresh()->base_grade)->toBe(60.123456);
+    expect((float) $record->gradingTemplate->fresh()->base_grade)->toBe(60.0);
 
     $this->actingAs($record->teacher)->put(route('grading.update', $record), ['base_grade' => 100])
         ->assertSessionHasNoErrors();
@@ -62,13 +64,15 @@ test('teachers create edit and delete components and activities', function () {
 
     $this->actingAs($record->teacher)->get(route('grading.components.create', [$record, $period]))->assertOk();
     $this->actingAs($record->teacher)->post(route('grading.components.store', [$record, $period]), [
-        'name' => 'Engagement', 'weight' => '10.123456',
+        'name' => 'Engagement', 'weight' => '10',
     ])->assertSessionHasNoErrors();
     $component = $period->gradingComponents()->firstOrFail();
-    $this->actingAs($record->teacher)->get(route('grading.components.edit', [$record, $period, $component]))->assertOk()->assertSee('Engagement');
+    $this->actingAs($record->teacher)->get(route('grading.components.edit', [$record, $period, $component]))
+        ->assertOk()->assertSee('Engagement')->assertSee('step="1"', false);
     $this->actingAs($record->teacher)->put(route('grading.components.update', [$record, $period, $component]), [
         'name' => 'Class engagement', 'weight' => '15',
     ])->assertSessionHasNoErrors();
+    expect((float) $component->fresh()->weight)->toBe(15.0);
     $data = ['name' => 'Activity 1', 'maximum' => '3.500001', 'allow_negative' => '0', 'include_in_raw' => '0', 'include_in_maximum' => '1'];
     $this->actingAs($record->teacher)->post(route('scores.activities.store', [$record, $period, $component]), ['name' => 'Activity 1', 'maximum' => '3.500001'])->assertSessionHasNoErrors();
     $activity = $component->assessmentActivities()->firstOrFail();
@@ -92,14 +96,20 @@ test('teachers create edit and delete components and activities', function () {
     $this->assertDatabaseMissing('assessment_activities', ['id' => $remaining->id]);
 });
 
-test('configuration validates decimal precision bounds and flags without rounding input', function () {
+test('configuration accepts only whole component weights and validates activity precision and flags', function () {
     $component = GradingComponent::factory()->create();
     $period = $component->period;
     $record = $period->template->classRecord;
 
-    foreach (['-1', '100.000001', '1.1234567', 'not-a-number'] as $weight) {
+    foreach (['-1', '101', '1.5', 'not-a-number'] as $weight) {
         $this->actingAs($record->teacher)->post(route('grading.components.store', [$record, $period]), ['name' => 'Tests', 'weight' => $weight])
             ->assertSessionHasErrors('weight');
+    }
+    foreach (['1.5', '10.123456'] as $weight) {
+        $this->actingAs($record->teacher)->put(route('grading.components.update', [$record, $period, $component]), [
+            'name' => $component->name,
+            'weight' => $weight,
+        ])->assertSessionHasErrors('weight');
     }
     foreach (['0', '-1', '1.1234567', '10000000000'] as $maximum) {
         $this->actingAs($record->teacher)->post(route('scores.activities.store', [$record, $period, $component]), [

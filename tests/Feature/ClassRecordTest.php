@@ -4,6 +4,7 @@ use App\Models\ClassRecord;
 use App\Models\Course;
 use App\Models\Section;
 use App\Models\Student;
+use App\Models\Subject;
 use App\Models\User;
 use App\Models\YearLevel;
 
@@ -48,7 +49,7 @@ test('teachers only see and modify their own class records while administrators 
     $this->assertDatabaseHas('class_record_students', ['class_record_id' => $record->id, 'student_id' => $student->id]);
 });
 
-test('class record filters combine subject search with section, academic year and semester', function () {
+test('class record filters combine subject search and subject selection with section, academic year and semester', function () {
     $teacher = User::factory()->teacher()->create();
     $record = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);
     $record->subject->update(['code' => 'UNIQUE-101', 'title' => 'Distinctive Mathematics']);
@@ -63,6 +64,7 @@ test('class record filters combine subject search with section, academic year an
     foreach ([
         ['search' => 'UNIQUE-101'],
         ['search' => 'Distinctive'],
+        ['subject_id' => $record->subject_id],
         ['section_id' => $record->section_id],
         ['academic_year_id' => $record->academic_year_id],
         ['semester_id' => $record->semester_id],
@@ -81,9 +83,10 @@ test('class record filters combine subject search with section, academic year an
     $this->actingAs(User::factory()->administrator()->create())
         ->get(route('class-records.index', ['search' => 'UNIQUE']))
         ->assertOk()
-        ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$otherTeacher->id, $record->id]);
+        ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$record->id, $otherTeacher->id]);
     $this->actingAs($teacher)->get(route('class-records.index'))
-        ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$other->id, $record->id]);
+        ->assertViewHas('records', fn ($records) => $records->count() === 2
+            && collect($records->modelKeys())->sort()->values()->all() === collect([$other->id, $record->id])->sort()->values()->all());
 });
 
 test('class record filters are retained in pagination links and invalid filters are rejected', function () {
@@ -104,10 +107,16 @@ test('class record filters are retained in pagination links and invalid filters 
         ->get(route('class-records.index', ['semester_id' => 'invalid']))
         ->assertRedirect(route('class-records.index'))
         ->assertSessionHasErrors('semester_id');
+    $this->actingAs($teacher)->from(route('class-records.index'))
+        ->get(route('class-records.index', ['subject_id' => 'invalid']))
+        ->assertRedirect(route('class-records.index'))
+        ->assertSessionHasErrors('subject_id');
 });
 
-test('section dropdowns order years before section names', function () {
+test('class records and section dropdowns follow course year and section hierarchy', function () {
     $course = Course::factory()->create();
+    $subject = Subject::factory()->create();
+    $teacher = User::factory()->teacher()->create();
     $sections = [];
     foreach (['4th Year' => ['A'], '3rd Year' => ['A'], '2nd Year' => ['A', 'Z'], '1st Year' => ['Z', 'A']] as $yearName => $names) {
         $year = YearLevel::factory()->create(['name' => $yearName]);
@@ -119,11 +128,23 @@ test('section dropdowns order years before section names', function () {
             ]);
         }
     }
-    $labels = array_map(fn ($key) => $sections[$key]->label(), ['1st YearA', '1st YearZ', '2nd YearA', '2nd YearZ', '3rd YearA', '4th YearA']);
-    $teacher = User::factory()->teacher()->create();
+    $hierarchyOrder = ['1st YearA', '1st YearZ', '2nd YearA', '2nd YearZ', '3rd YearA', '4th YearA'];
+    $labels = array_map(fn ($key) => $sections[$key]->label(), $hierarchyOrder);
+    $recordIds = [];
+    foreach (array_reverse($hierarchyOrder) as $key) {
+        $record = ClassRecord::factory()->create([
+            'teacher_id' => $teacher->id,
+            'subject_id' => $subject->id,
+            'section_id' => $sections[$key]->id,
+        ]);
+        $recordIds[$key] = $record->id;
+    }
     $admin = User::factory()->administrator()->create();
     $student = Student::factory()->create();
 
+    $this->actingAs($teacher)->get(route('class-records.index'))
+        ->assertOk()
+        ->assertViewHas('records', fn ($records) => $records->modelKeys() === array_map(fn ($key) => $recordIds[$key], $hierarchyOrder));
     foreach (['class-records.index', 'class-records.create'] as $route) {
         $this->actingAs($teacher)->get(route($route))->assertOk()->assertSeeInOrder($labels);
     }

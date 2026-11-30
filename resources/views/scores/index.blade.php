@@ -35,7 +35,7 @@
                             <a data-score-navigation href="{{ route('scores.index', ['classRecord' => $classRecord, 'student' => $nextStudent->id]) }}" class="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700">{{ __('Next student') }}</a>
                         @endif
                     </form>
-                    <p class="text-sm text-gray-600">{{ __('Scores save automatically. Press Enter or Tab to move to the next activity. Blank means missing; zero is a score.') }}</p>
+                    <p class="text-sm text-gray-600">{{ __('Scores save automatically. Press Enter or Tab to move to the next activity. Blank scores count as zero and are flagged as missing.') }}</p>
                 @else
                     <p class="text-sm text-gray-600">{{ __('No students enrolled.') }}</p>
                 @endif
@@ -54,13 +54,14 @@
                                 <h3 class="text-lg font-semibold">{{ $periodLabel }}</h3>
                                 @if ($student)
                                     <p class="text-sm font-semibold">{{ __('Grade:') }} <span data-result="period-{{ $periodName }}">{{ $grade['periods'][$periodName]['grade'] === null ? $grade['periods'][$periodName]['status'] : $displayNumber($grade['periods'][$periodName]['grade']) }}</span></p>
+                                    <p data-result="period-{{ $periodName }}-exception" role="status" class="text-sm text-amber-700">{{ $grade['periods'][$periodName]['missing'] ? __('Missing score(s). Blank scores count as zero.') : '' }}</p>
                                 @endif
                             </div>
                             @forelse ($period?->gradingComponents ?? [] as $component)
                                 @php($componentResult = $grade['periods'][$periodName]['components'][$component->id] ?? null)
                                 <div class="rounded-md border border-gray-200 p-4">
                                     <div class="flex flex-wrap items-baseline justify-between gap-2">
-                                        <h4 class="font-semibold">{{ $component->name }} <span class="font-normal text-gray-500">({{ $component->weight }}%)</span></h4>
+                                        <h4 class="font-semibold">{{ $component->name }} <span class="font-normal text-gray-500">({{ $displayNumber((float) $component->weight) }}%)</span></h4>
                                         <p class="text-sm text-gray-600">
                                             {{ __('Raw:') }} <span data-result="component-{{ $component->id }}-raw">{{ $displayNumber($componentResult['raw'] ?? null) }}</span> / <span data-result="component-{{ $component->id }}-maximum">{{ $displayNumber($componentResult['maximum'] ?? null) }}</span>
                                             &middot; {{ __('Weighted:') }} <span data-result="component-{{ $component->id }}-weighted">{{ $displayNumber($componentResult['weighted'] ?? null) }}</span>
@@ -121,6 +122,7 @@
                     <div class="flex flex-wrap gap-6 bg-white p-6 text-sm shadow-sm sm:rounded-lg">
                         <p>{{ __('Overall grade:') }} <strong data-result="overall">{{ $displayNumber($grade['overall']['grade']) }}</strong></p>
                         <p>{{ __('Remarks:') }} <strong data-result="remark">{{ $grade['overall']['remark'] }}</strong></p>
+                        <p data-result="overall-exception" role="status" class="text-amber-700">{{ $grade['overall']['missing'] ? __('Missing score(s). Blank scores count as zero.') : '' }}</p>
                         <p class="text-gray-500">{{ __('Displayed values are rounded to six decimal places; remarks use the unrounded grade.') }}</p>
                     </div>
                     @endif
@@ -145,9 +147,11 @@
                         }
                     }
                     setResult(`period-${name}`, period.grade === null ? period.status : displayNumber(period.grade));
+                    setResult(`period-${name}-exception`, period.missing ? 'Missing score(s). Blank scores count as zero.' : '');
                 }
                 setResult('overall', displayNumber(grades.overall.grade));
                 setResult('remark', grades.overall.remark);
+                setResult('overall-exception', grades.overall.missing ? 'Missing score(s). Blank scores count as zero.' : '');
             };
 
             let queue = Promise.resolve();

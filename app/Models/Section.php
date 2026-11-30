@@ -40,9 +40,10 @@ class Section extends Model
     public static function orderedForSelection(): Collection
     {
         return static::with(['course', 'yearLevel'])->get()
-            ->sort(fn (Section $first, Section $second): int => strnatcasecmp($first->yearLevel->name, $second->yearLevel->name)
+            ->sort(fn (Section $first, Section $second): int => strnatcasecmp($first->course->code, $second->course->code)
+                ?: strnatcasecmp($first->yearLevel->name, $second->yearLevel->name)
                 ?: strnatcasecmp($first->name, $second->name)
-                ?: strnatcasecmp($first->course->code, $second->course->code))
+            )
             ->values();
     }
 }

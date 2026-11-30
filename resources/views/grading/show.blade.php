@@ -1,5 +1,6 @@
 <x-app-layout>
     <x-slot name="header"><h2 class="text-xl font-semibold text-gray-800">{{ __('Grading configuration') }}: {{ $classRecord->subject->code }}</h2></x-slot>
+    @php($displayPercentage = fn ($value) => rtrim(rtrim(number_format((float) $value, 6, '.', ''), '0'), '.'))
     <div class="py-12">
         <div class="mx-auto max-w-7xl space-y-5 px-4 sm:px-6 lg:px-8">
             @if (session('status'))
@@ -26,21 +27,21 @@
             @if ($classRecord->gradingTemplate)
                 <section class="space-y-3 bg-white p-6 shadow-sm sm:rounded-lg">
                     <h3 class="text-lg font-semibold">{{ __('Grading base') }}</h3>
-                    <p class="text-sm text-gray-600">{{ __('Both periods use: sum of weighted components divided by 2, plus the base. The recommended base is 50. Bases above 50 may produce grades above 100.') }}</p>
+                    <p class="text-sm text-gray-600">{{ __('Both periods use: sum of weighted components divided by 2, plus the base. The recommended base is 50. Use a whole-number base from 0 to 100. Bases above 50 may produce grades above 100.') }}</p>
                     <p class="text-sm text-gray-600">{{ __('Configure component percentages below for each period. Changes apply only to this class.') }}</p>
                     @can('update', $classRecord)
                         <form method="POST" action="{{ route('grading.update', $classRecord) }}" class="flex flex-wrap items-end gap-3">
                             @csrf @method('PUT')
                             <div>
                                 <x-input-label for="base_grade" :value="__('Base')" />
-                                @php($baseValue = old('base_grade', $classRecord->gradingTemplate->base_grade))
-                                <x-text-input id="base_grade" name="base_grade" type="number" min="0" max="100" step="0.000001" :value="is_scalar($baseValue) ? $baseValue : ''" required class="mt-1 block w-32" />
+                                @php($baseValue = old('base_grade', $displayPercentage($classRecord->gradingTemplate->base_grade)))
+                                <x-text-input id="base_grade" name="base_grade" type="number" min="0" max="100" step="1" :value="is_scalar($baseValue) ? $baseValue : ''" required class="mt-1 block w-32" />
                                 <x-input-error :messages="$errors->get('base_grade')" class="mt-2" />
                             </div>
                             <x-primary-button>{{ __('Save base') }}</x-primary-button>
                         </form>
                     @else
-                        <p class="text-sm text-gray-700">{{ __('Base:') }} {{ $classRecord->gradingTemplate->base_grade }}</p>
+                        <p class="text-sm text-gray-700">{{ __('Base:') }} {{ $displayPercentage($classRecord->gradingTemplate->base_grade) }}</p>
                     @endcan
                 </section>
                 @foreach ($classRecord->gradingTemplate->periods->sortBy(fn ($period) => $period->name === 'midterm' ? 0 : 1) as $period)
@@ -51,13 +52,13 @@
                                 <a class="text-sm text-indigo-700 underline" href="{{ route('grading.components.create', [$classRecord, $period]) }}">{{ __('Add component') }}</a>
                             @endcan
                         </div>
-                        <p class="text-sm text-gray-600">{{ __('Total component weight:') }} {{ $period->gradingComponents->sum('weight') }}%</p>
+                        <p class="text-sm text-gray-600">{{ __('Total component weight:') }} {{ $displayPercentage($period->gradingComponents->sum('weight')) }}%</p>
                         @forelse ($period->gradingComponents as $component)
                             <div class="rounded-md border border-gray-200 p-4">
                                 <div class="flex flex-wrap items-start justify-between gap-3">
                                     <div>
                                         <h4 class="font-semibold">{{ $component->name }}</h4>
-                                        <p class="text-sm text-gray-600">{{ __('Weight:') }} {{ $component->weight }}% &middot; {{ __('Activities:') }} {{ $component->assessmentActivities->count() }}</p>
+                                        <p class="text-sm text-gray-600">{{ __('Weight:') }} {{ $displayPercentage($component->weight) }}% &middot; {{ __('Activities:') }} {{ $component->assessmentActivities->count() }}</p>
                                     </div>
                                     @can('update', $classRecord)
                                         <div class="flex flex-wrap gap-3 text-sm">

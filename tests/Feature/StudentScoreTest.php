@@ -103,9 +103,11 @@ test('activities are added from the score sheet for every enrolled student', fun
     expect($activity->maximum)->toBe('20.500000')->and($activity->allow_negative)->toBeFalse()
         ->and($activity->include_in_raw)->toBeTrue()->and($activity->include_in_maximum)->toBeTrue();
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])
-        ->assertJsonPath('grades.periods.midterm.status', 'INC');
+        ->assertJsonPath('grades.periods.midterm.status', 'INC')
+        ->assertJsonPath('grades.periods.midterm.grade', 50 + (5 / 30.5 * 30) / 2)
+        ->assertJsonPath('grades.periods.midterm.missing', true);
     $this->assertDatabaseMissing('student_scores', ['assessment_activity_id' => $activity->id]);
-    $this->actingAs($record->teacher)->get($sheet)->assertSee('Quiz 2')->assertSee('INC');
+    $this->actingAs($record->teacher)->get($sheet)->assertSee('Quiz 2')->assertSee('Missing score(s).');
     $this->actingAs($record->teacher)->get(route('scores.index', ['classRecord' => $record, 'student' => $otherStudent->id]))->assertSee('Quiz 2');
     $this->actingAs($record->teacher)->post($add, ['name' => 'Activity', 'maximum' => '10'])->assertSessionHasNoErrors();
     $this->assertDatabaseHas('assessment_activities', ['grading_component_id' => $midComponent->id, 'name' => 'Activity']);
@@ -158,10 +160,15 @@ test('the score sheet displays only the selected enrolled student and preserves 
 test('scores are saved by activity and grades are calculated from both periods', function () {
     extract(scoreFixture());
     $this->actingAs($record->teacher)->get(route('scores.index', $record))
-        ->assertOk()->assertSee('STUDENT-01')->assertSee('Quiz 1')->assertSee('Final exam')->assertSee('INC');
+        ->assertOk()->assertSee('STUDENT-01')->assertSee('Quiz 1')->assertSee('Final exam')->assertSee('Missing score(s).');
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])
         ->assertOk()->assertJsonPath('grades.periods.midterm.grade', 57.5)
-        ->assertJsonPath('grades.periods.final.status', 'INC')->assertJsonPath('grades.overall.remark', 'INC');
+        ->assertJsonPath('grades.periods.final.grade', 50)
+        ->assertJsonPath('grades.periods.final.status', 'INC')
+        ->assertJsonPath('grades.periods.final.missing', true)
+        ->assertJsonPath('grades.overall.grade', 53.75)
+        ->assertJsonPath('grades.overall.remark', 'Failed')
+        ->assertJsonPath('grades.overall.missing', true);
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $finalActivity]), ['score' => '8'])
         ->assertOk()->assertJsonPath('grades.periods.final.grade', 62)
         ->assertJsonPath('grades.overall.grade', 59.75)->assertJsonPath('grades.overall.remark', 'Failed');
@@ -194,7 +201,8 @@ test('the grade summary exports as csv with grades and remarks', function () {
     $csv = $response->streamedContent();
 
     expect($response->headers->get('content-type'))->toContain('text/csv')
-        ->and($csv)->toContain('Overall', 'Remarks')->toContain($student->student_number);
+        ->and($csv)->toContain('Overall', 'Exceptions', 'Remarks', 'Final: Missing score(s).')
+        ->toContain($student->student_number);
 });
 
 test('the full class record exports every activity score with component totals', function () {
@@ -205,8 +213,8 @@ test('the full class record exports every activity score with component totals',
     $lines = explode("\n", trim($response->streamedContent()));
 
     expect($lines)->toHaveCount(2)
-        ->and($lines[0])->toContain($midActivity->name, 'Raw', 'Weighted', 'Midterm Grade', 'Overall')
-        ->and($lines[1])->toContain($student->student_number, '5');
+        ->and($lines[0])->toContain($midActivity->name, 'Raw', 'Weighted', 'Midterm Grade', 'Final Exception', 'Overall')
+        ->and($lines[1])->toContain($student->student_number, '5', 'Missing score(s).');
 });
 
 test('the score sheet and grade summary paginate students', function () {
@@ -225,12 +233,21 @@ test('zero blank and edits are distinct and each real change is audited', functi
     extract(scoreFixture());
     $url = route('scores.store', [$record, $student, $midActivity]);
     $teacher = $record->teacher;
-    $this->actingAs($teacher)->postJson($url, ['score' => null])->assertOk();
+    $this->actingAs($teacher)->postJson($url, ['score' => null])->assertOk()
+        ->assertJsonPath('grades.periods.midterm.grade', 50)
+        ->assertJsonPath('grades.periods.midterm.missing', true)
+        ->assertJsonPath('grades.overall.grade', 50)
+        ->assertJsonPath('grades.overall.missing', true);
     $this->assertDatabaseCount('student_scores', 0);
-    $this->actingAs($teacher)->postJson($url, ['score' => '0'])->assertOk()->assertJsonPath('grades.periods.midterm.grade', 50);
+    $this->actingAs($teacher)->postJson($url, ['score' => '0'])->assertOk()
+        ->assertJsonPath('grades.periods.midterm.grade', 50)
+        ->assertJsonPath('grades.periods.midterm.missing', false);
     $this->actingAs($teacher)->postJson($url, ['score' => '0.000000'])->assertOk();
     $this->actingAs($teacher)->postJson($url, ['score' => '5.125001'])->assertOk();
-    $this->actingAs($teacher)->postJson($url, ['score' => null])->assertOk()->assertJsonPath('grades.periods.midterm.status', 'INC');
+    $this->actingAs($teacher)->postJson($url, ['score' => null])->assertOk()
+        ->assertJsonPath('grades.periods.midterm.status', 'INC')
+        ->assertJsonPath('grades.periods.midterm.grade', 50)
+        ->assertJsonPath('grades.periods.midterm.missing', true);
     $score = StudentScore::firstOrFail();
     expect($score->value)->toBeNull();
     $changes = $score->changes()->orderBy('id')->get();
@@ -241,6 +258,12 @@ test('zero blank and edits are distinct and each real change is audited', functi
         ->and($changes[2]->user_id)->toBe($teacher->id);
     $this->actingAs($teacher)->get(route('scores.history', $record))
         ->assertOk()->assertSee('STUDENT-01')->assertSee('Quiz 1')->assertSee('5.125001')->assertSee($teacher->name);
+    $this->actingAs($teacher)->get(route('scores.index', $record))
+        ->assertOk()->assertSee('Missing score(s). Blank scores count as zero.');
+    $this->actingAs($teacher)->get(route('scores.excel', $record))
+        ->assertOk()->assertSee('Missing score(s).');
+    $this->actingAs($teacher)->get(route('scores.summary', $record))
+        ->assertOk()->assertSee('50')->assertSee('Missing score(s).');
 });
 
 test('score validation enforces maximum precision and negative-score settings', function () {
@@ -336,6 +359,19 @@ test('configuration changes are reflected in grades and unconfigured periods are
     $this->actingAs($teacher)->get(route('scores.index', $record))->assertSee('60');
     $this->actingAs($teacher)->delete(route('grading.activities.destroy', [$record, $final, $finalComponent, $finalActivity]))->assertSessionHasNoErrors();
     $this->actingAs($teacher)->get(route('scores.index', $record))->assertSee('Not configured');
+});
+
+test('configured component results remain available when another component is unconfigured', function () {
+    extract(scoreFixture());
+    GradingComponent::factory()->create(['grading_period_id' => $midterm->id, 'name' => 'Unconfigured']);
+
+    $this->actingAs($record->teacher)
+        ->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])
+        ->assertOk()
+        ->assertJsonPath('grades.periods.midterm.status', 'Not configured')
+        ->assertJsonPath("grades.periods.midterm.components.{$midComponent->id}.raw", 5)
+        ->assertJsonPath("grades.periods.midterm.components.{$midComponent->id}.maximum", 10)
+        ->assertJsonPath("grades.periods.midterm.components.{$midComponent->id}.weighted", 15);
 });
 
 test('persisted scores reproduce the workbook-derived calculation without intermediate rounding', function () {
