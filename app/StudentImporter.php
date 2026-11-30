@@ -27,8 +27,8 @@ class StudentImporter
      */
     public function import(UploadedFile $file, ?int $sectionId = null): array
     {
-        $path = $file->getRealPath();
-        if ($path === false) {
+        $path = $file->getPathname();
+        if (! is_readable($path)) {
             throw ValidationException::withMessages(['file' => 'The uploaded file could not be read.']);
         }
 

@@ -12,24 +12,53 @@ use App\Models\StudentScore;
 use App\ScoreValue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class StudentScoreController extends Controller
 {
-    public function index(ClassRecord $classRecord, Gradebook $gradebook): View
+    public function index(Request $request, ClassRecord $classRecord, Gradebook $gradebook): View
     {
-        $classRecord->load('subject');
+        $selection = $request->validate(['student' => ['nullable', 'integer', 'min:1']])['student'] ?? null;
+        $classRecord->load(['subject', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->paginate(20);
-        $scores = StudentScore::query()->whereIn('class_record_student_id', $students->pluck('pivot.id'))->get()->groupBy('class_record_student_id');
-        $grades = [];
+        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
+        $selectedIndex = $selection === null ? 0 : $students->search(fn ($student) => $student->id === (int) $selection);
+        if ($selection !== null && $selectedIndex === false) {
+            abort(404);
+        }
+        $student = $students->get($selectedIndex);
+        $scores = $student === null
+            ? collect()
+            : StudentScore::query()->where('class_record_student_id', $student->pivot->id)->get();
+        $grade = $student === null ? null : $gradebook->calculate($periods, $scores, (float) ($classRecord->gradingTemplate?->base_grade ?? 50));
+        $previousStudent = $student === null ? null : $students->get($selectedIndex - 1);
+        $nextStudent = $student === null ? null : $students->get($selectedIndex + 1);
+
+        return view('scores.index', compact('classRecord', 'periods', 'students', 'student', 'scores', 'grade', 'previousStudent', 'nextStudent'));
+    }
+
+    public function excel(ClassRecord $classRecord, Gradebook $gradebook): View
+    {
+        $classRecord->load(['subject', 'gradingTemplate']);
+        $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
+        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
+
+        $gradesByStudent = [];
         foreach ($students as $student) {
-            $grades[$student->id] = $gradebook->calculate($periods, $scores->get($student->pivot->id, collect()));
+            $scores = StudentScore::query()->where('class_record_student_id', $student->pivot->id)->get();
+            $gradesByStudent[$student->id] = $gradebook->calculate($periods, $scores, (float) ($classRecord->gradingTemplate?->base_grade ?? 50));
         }
 
-        return view('scores.index', compact('classRecord', 'periods', 'students', 'scores', 'grades'));
+        $scores = StudentScore::query()
+            ->join('class_record_students', 'class_record_students.id', '=', 'student_scores.class_record_student_id')
+            ->where('class_record_students.class_record_id', $classRecord->id)
+            ->select('student_scores.*', 'class_record_students.student_id')
+            ->get();
+
+        return view('scores.excel-view', compact('classRecord', 'periods', 'students', 'scores', 'gradesByStudent'));
     }
 
     public function history(ClassRecord $classRecord): View
@@ -96,7 +125,7 @@ class StudentScoreController extends Controller
             $periods = $record->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
             $scores = StudentScore::query()->where('class_record_student_id', $enrollment->id)->get();
 
-            return $gradebook->calculate($periods, $scores);
+            return $gradebook->calculate($periods, $scores, (float) ($record->gradingTemplate?->base_grade ?? 50));
         });
 
         if ($request->expectsJson()) {

@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\ClassRecord;
+use App\Models\Course;
 use App\Models\Section;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\YearLevel;
 
 test('teachers create their own class records with valid academic selections', function () {
     $teacher = User::factory()->teacher()->create();
@@ -44,6 +46,91 @@ test('teachers only see and modify their own class records while administrators 
     $this->actingAs($admin)->get(route('class-records.create'))->assertForbidden();
     $this->actingAs(User::factory()->create())->get(route('class-records.index'))->assertForbidden();
     $this->assertDatabaseHas('class_record_students', ['class_record_id' => $record->id, 'student_id' => $student->id]);
+});
+
+test('class record filters combine subject search with section, academic year and semester', function () {
+    $teacher = User::factory()->teacher()->create();
+    $record = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);
+    $record->subject->update(['code' => 'UNIQUE-101', 'title' => 'Distinctive Mathematics']);
+    $other = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);
+    $otherTeacher = ClassRecord::factory()->create([
+        'subject_id' => $record->subject_id,
+        'section_id' => $record->section_id,
+        'academic_year_id' => $record->academic_year_id,
+        'semester_id' => $record->semester_id,
+    ]);
+
+    foreach ([
+        ['search' => 'UNIQUE-101'],
+        ['search' => 'Distinctive'],
+        ['section_id' => $record->section_id],
+        ['academic_year_id' => $record->academic_year_id],
+        ['semester_id' => $record->semester_id],
+        [
+            'search' => 'UNIQUE',
+            'section_id' => $record->section_id,
+            'academic_year_id' => $record->academic_year_id,
+            'semester_id' => $record->semester_id,
+        ],
+    ] as $filters) {
+        $this->actingAs($teacher)->get(route('class-records.index', $filters))
+            ->assertOk()
+            ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$record->id]);
+    }
+
+    $this->actingAs(User::factory()->administrator()->create())
+        ->get(route('class-records.index', ['search' => 'UNIQUE']))
+        ->assertOk()
+        ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$otherTeacher->id, $record->id]);
+    $this->actingAs($teacher)->get(route('class-records.index'))
+        ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$other->id, $record->id]);
+});
+
+test('class record filters are retained in pagination links and invalid filters are rejected', function () {
+    $teacher = User::factory()->teacher()->create();
+    $record = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);
+    ClassRecord::factory()->count(20)->create([
+        'teacher_id' => $teacher->id,
+        'section_id' => $record->section_id,
+        'academic_year_id' => $record->academic_year_id,
+        'semester_id' => $record->semester_id,
+    ]);
+
+    $this->actingAs($teacher)->get(route('class-records.index', ['section_id' => $record->section_id]))
+        ->assertOk()
+        ->assertViewHas('records', fn ($records) => str_contains($records->url(2), 'section_id='.$record->section_id));
+
+    $this->actingAs($teacher)->from(route('class-records.index'))
+        ->get(route('class-records.index', ['semester_id' => 'invalid']))
+        ->assertRedirect(route('class-records.index'))
+        ->assertSessionHasErrors('semester_id');
+});
+
+test('section dropdowns order years before section names', function () {
+    $course = Course::factory()->create();
+    $sections = [];
+    foreach (['4th Year' => ['A'], '3rd Year' => ['A'], '2nd Year' => ['A', 'Z'], '1st Year' => ['Z', 'A']] as $yearName => $names) {
+        $year = YearLevel::factory()->create(['name' => $yearName]);
+        foreach ($names as $name) {
+            $sections[$yearName.$name] = Section::factory()->create([
+                'course_id' => $course->id,
+                'year_level_id' => $year->id,
+                'name' => $name,
+            ]);
+        }
+    }
+    $labels = array_map(fn ($key) => $sections[$key]->label(), ['1st YearA', '1st YearZ', '2nd YearA', '2nd YearZ', '3rd YearA', '4th YearA']);
+    $teacher = User::factory()->teacher()->create();
+    $admin = User::factory()->administrator()->create();
+    $student = Student::factory()->create();
+
+    foreach (['class-records.index', 'class-records.create'] as $route) {
+        $this->actingAs($teacher)->get(route($route))->assertOk()->assertSeeInOrder($labels);
+    }
+    foreach (['students.index', 'students.create', 'students.import'] as $route) {
+        $this->actingAs($admin)->get(route($route))->assertOk()->assertSeeInOrder($labels);
+    }
+    $this->actingAs($admin)->get(route('students.edit', $student))->assertOk()->assertSeeInOrder($labels);
 });
 
 test('teachers enroll only active students from the matching current section and can remove them', function () {

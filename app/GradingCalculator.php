@@ -10,10 +10,13 @@ class GradingCalculator
      * @param  list<array{weight: int|float, activities: list<array{maximum: int|float, score: int|float|null, allow_negative?: bool, include_in_raw?: bool, include_in_maximum?: bool}>}>  $components
      * @return array{components: list<array{raw: float, maximum: float, weighted: float|null}>, grade: float|null, status: 'Complete'|'INC'}
      */
-    public function period(array $components): array
+    public function period(array $components, float $base = 50.0): array
     {
         if ($components === []) {
             throw new InvalidArgumentException('A grading period must have at least one component.');
+        }
+        if (! is_finite($base) || $base < 0 || $base > 100) {
+            throw new InvalidArgumentException('The grading base must be between 0 and 100.');
         }
 
         $results = [];
@@ -72,7 +75,7 @@ class GradingCalculator
 
         return [
             'components' => $results,
-            'grade' => $complete ? $weightedTotal / 2 + 50 : null,
+            'grade' => $complete ? $weightedTotal / 2 + $base : null,
             'status' => $complete ? 'Complete' : 'INC',
         ];
     }

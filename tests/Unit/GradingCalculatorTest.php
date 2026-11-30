@@ -55,6 +55,20 @@ test('sums multiple activities before weighting a complete component', function 
         ->and($result['status'])->toBe('Complete');
 });
 
+test('uses the configured base with the weighted total divided by two', function () {
+    $result = (new GradingCalculator)->period([
+        ['weight' => 100, 'activities' => [['maximum' => 10, 'score' => 10]]],
+    ], 60.5);
+
+    expect($result['grade'])->toBe(110.5);
+});
+
+test('rejects invalid grading bases', function (float $base) {
+    (new GradingCalculator)->period([
+        ['weight' => 100, 'activities' => [['maximum' => 10, 'score' => 10]]],
+    ], $base);
+})->with([-1.0, 100.000001, INF, NAN])->throws(InvalidArgumentException::class);
+
 test('uses the exact overall grade for remarks', function (float $grade, string $remark) {
     $result = (new GradingCalculator)->overall($grade, $grade);
 

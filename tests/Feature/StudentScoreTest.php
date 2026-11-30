@@ -25,6 +25,136 @@ function scoreFixture(): array
     return compact('record', 'student', 'midterm', 'final', 'midComponent', 'finalComponent', 'midActivity', 'finalActivity');
 }
 
+test('excel score sheet provides a separate save notification with score context', function () {
+    extract(scoreFixture());
+    $student->update(['first_name' => 'Pat', 'last_name' => 'Lee']);
+
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))
+        ->assertOk()
+        ->assertSee('data-save-notification', false)
+        ->assertSee('data-student="'.$student->last_name.', '.$student->first_name.'"', false)
+        ->assertSee('data-activity="Quiz 1"', false)
+        ->assertDontSee('class="score-status', false);
+});
+
+test('excel score sheet restores saved scores in the correct student and activity cells', function () {
+    extract(scoreFixture());
+    $other = Student::factory()->create(['section_id' => $record->section_id]);
+    $record->students()->attach($other);
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])->assertOk();
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $other, $midActivity]), ['score' => '0'])->assertOk();
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $finalActivity]), ['score' => '8'])->assertOk();
+
+    $html = $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertOk()->getContent();
+    foreach ([
+        [$student->id, $midActivity->id, '5.000000'],
+        [$other->id, $midActivity->id, '0.000000'],
+        [$student->id, $finalActivity->id, '8.000000'],
+        [$other->id, $finalActivity->id, ''],
+    ] as [$studentId, $activityId, $value]) {
+        $key = $studentId.'-'.$activityId;
+        $matched = preg_match('/<form\b[^>]*data-cell-key="'.preg_quote($key, '/').'"[^>]*>(.*?)<\/form>/s', $html, $form);
+        expect($matched)->toBe(1)
+            ->and($form[1])->toContain('data-saved="'.$value.'"')->toContain('value="'.$value.'"');
+    }
+});
+
+test('excel score sheet keeps the selected component visible after adding an activity or validation failure', function () {
+    extract(scoreFixture());
+    $sheet = route('scores.excel', $record);
+    $add = route('scores.activities.store', [$record, $final, $finalComponent]);
+
+    $this->actingAs($record->teacher)->get($sheet)
+        ->assertOk()
+        ->assertSee('id="period-tab-midterm"', false)
+        ->assertSee('id="period-tab-final"', false)
+        ->assertSee('id="component-tab-'.$midComponent->id.'"', false)
+        ->assertSee('id="component-tab-'.$finalComponent->id.'"', false);
+
+    $this->actingAs($record->teacher)->from($sheet)->post($add, [
+        'name' => 'New exam',
+        'maximum' => '10',
+        'activity_component' => $finalComponent->id,
+    ])->assertRedirect($sheet)->assertSessionHas('active_component', $finalComponent->id);
+    $this->actingAs($record->teacher)->get($sheet)->assertSee("activePeriod: 'final'", false)->assertSee('New exam');
+
+    $this->actingAs($record->teacher)->from($sheet)->post($add, [
+        'name' => 'Retry exam',
+        'maximum' => '',
+        'activity_component' => $finalComponent->id,
+    ])->assertSessionHasErrors('maximum');
+    $this->actingAs($record->teacher)->get($sheet)->assertSee("activePeriod: 'final'", false)->assertSee('value="Retry exam"', false);
+});
+
+test('activities are added from the score sheet for every enrolled student', function () {
+    extract(scoreFixture());
+    $otherStudent = Student::factory()->create(['last_name' => 'Zulu']);
+    $record->students()->attach($otherStudent);
+    $sheet = route('scores.index', ['classRecord' => $record, 'student' => $student->id]);
+    $add = route('scores.activities.store', [$record, $midterm, $midComponent]);
+
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])
+        ->assertJsonPath('grades.periods.midterm.grade', 57.5);
+    $this->actingAs($record->teacher)->get($sheet)->assertOk()->assertSee('+ Add activity');
+    $this->actingAs($record->teacher)->get(route('grading.show', $record))->assertDontSee('Add activity');
+    $this->actingAs($record->teacher)->from($sheet)->post($add, ['name' => 'Quiz 2', 'maximum' => '20.5'])
+        ->assertRedirect($sheet)->assertSessionHasNoErrors();
+    $activity = $midComponent->assessmentActivities()->where('name', 'Quiz 2')->firstOrFail();
+    expect($activity->maximum)->toBe('20.500000')->and($activity->allow_negative)->toBeFalse()
+        ->and($activity->include_in_raw)->toBeTrue()->and($activity->include_in_maximum)->toBeTrue();
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])
+        ->assertJsonPath('grades.periods.midterm.status', 'INC');
+    $this->assertDatabaseMissing('student_scores', ['assessment_activity_id' => $activity->id]);
+    $this->actingAs($record->teacher)->get($sheet)->assertSee('Quiz 2')->assertSee('INC');
+    $this->actingAs($record->teacher)->get(route('scores.index', ['classRecord' => $record, 'student' => $otherStudent->id]))->assertSee('Quiz 2');
+    $this->actingAs($record->teacher)->post($add, ['name' => 'Activity', 'maximum' => '10'])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('assessment_activities', ['grading_component_id' => $midComponent->id, 'name' => 'Activity']);
+});
+
+test('activity creation enforces authorization scope and positive precise maxima even without students', function () {
+    extract(scoreFixture());
+    $record->students()->detach($student);
+    $add = route('scores.activities.store', [$record, $midterm, $midComponent]);
+    $this->actingAs($record->teacher)->get(route('scores.index', $record))->assertOk()->assertSee('+ Add activity');
+    foreach (['0', '-1', '1.1234567', '10000000000', 'invalid'] as $maximum) {
+        $this->actingAs($record->teacher)->post($add, ['name' => 'Quiz', 'maximum' => $maximum])->assertSessionHasErrors('maximum');
+    }
+    $this->actingAs(User::factory()->teacher()->create())->post($add, ['name' => 'Quiz', 'maximum' => 10])->assertNotFound();
+    $this->actingAs(User::factory()->administrator()->create())->post($add, ['name' => 'Quiz', 'maximum' => 10])->assertNotFound();
+    $foreign = GradingComponent::factory()->create();
+    $this->actingAs($record->teacher)->post(route('scores.activities.store', [$record, $midterm, $foreign]), ['name' => 'Quiz', 'maximum' => 10])->assertNotFound();
+    $this->actingAs($record->teacher)->post($add, ['name' => 'Quiz', 'maximum' => '10'])->assertSessionHasNoErrors();
+    $this->assertDatabaseCount('assessment_activities', 3);
+});
+
+test('activity names are required and validated when adding from the score sheet', function () {
+    extract(scoreFixture());
+    $add = route('scores.activities.store', [$record, $midterm, $midComponent]);
+
+    foreach ([null, '', str_repeat('a', 101)] as $name) {
+        $this->actingAs($record->teacher)->post($add, ['name' => $name, 'maximum' => '10'])
+            ->assertSessionHasErrors('name');
+    }
+    $this->actingAs($record->teacher)->post($add, ['name' => 'Quiz 1', 'maximum' => '10'])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('assessment_activities', ['grading_component_id' => $midComponent->id, 'name' => 'Quiz 1']);
+});
+
+test('the score sheet displays only the selected enrolled student and preserves archived enrollments', function () {
+    extract(scoreFixture());
+    $student->update(['last_name' => 'Alpha']);
+    $second = Student::factory()->create(['last_name' => 'Zulu']);
+    $record->students()->attach($second);
+    $second->delete();
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '3'])->assertOk();
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $second, $midActivity]), ['score' => '7'])->assertOk();
+    $this->actingAs($record->teacher)->get(route('scores.index', $record))->assertSee('value="3.000000"', false)->assertDontSee('value="7.000000"', false);
+    $this->actingAs($record->teacher)->get(route('scores.index', ['classRecord' => $record, 'student' => $second->id]))
+        ->assertOk()->assertSee('Archived')->assertSee('value="7.000000"', false)->assertDontSee('value="3.000000"', false);
+    $outsider = Student::factory()->create();
+    $this->actingAs($record->teacher)->get(route('scores.index', ['classRecord' => $record, 'student' => $outsider->id]))->assertNotFound();
+    $this->actingAs($record->teacher)->get(route('scores.index', ['classRecord' => $record, 'student' => 'invalid']))->assertSessionHasErrors('student');
+});
+
 test('scores are saved by activity and grades are calculated from both periods', function () {
     extract(scoreFixture());
     $this->actingAs($record->teacher)->get(route('scores.index', $record))
@@ -38,6 +168,21 @@ test('scores are saved by activity and grades are calculated from both periods',
     $this->assertDatabaseCount('student_scores', 2);
     $this->assertDatabaseCount('score_changes', 2);
     $this->actingAs($record->teacher)->get(route('scores.index', $record))->assertOk()->assertSee('57.5')->assertSee('59.75')->assertSee('Failed');
+});
+
+test('the class grading base applies to both period grades and their overall average', function () {
+    extract(scoreFixture());
+    $this->actingAs($record->teacher)->put(route('grading.update', $record), ['base_grade' => '60'])
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])
+        ->assertJsonPath('grades.periods.midterm.grade', 67.5);
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $finalActivity]), ['score' => '8'])
+        ->assertJsonPath('grades.periods.midterm.grade', 67.5)
+        ->assertJsonPath('grades.periods.final.grade', 72)
+        ->assertJsonPath('grades.overall.grade', 69.75);
+    $this->actingAs($record->teacher)->get(route('scores.index', $record))->assertSee('67.5')->assertSee('72');
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertSee('67.5')->assertSee('72');
 });
 
 test('zero blank and edits are distinct and each real change is audited', function () {

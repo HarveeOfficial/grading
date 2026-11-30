@@ -24,6 +24,37 @@ test('teachers set up independent midterm and final configurations for their cla
     $this->actingAs($record->teacher)->get(route('grading.show', $record))->assertOk()->assertSee('Midterm')->assertSee('Final');
 });
 
+test('only the owning teacher can change the class grading base', function () {
+    $record = ClassRecord::factory()->create();
+    $other = ClassRecord::factory()->create(['teacher_id' => $record->teacher_id]);
+    $this->actingAs($record->teacher)->post(route('grading.store', $record));
+    $this->actingAs($record->teacher)->post(route('grading.store', $other));
+
+    expect((float) $record->gradingTemplate->base_grade)->toBe(50.0);
+    $this->actingAs($record->teacher)->put(route('grading.update', $record), ['base_grade' => '60.123456'])
+        ->assertRedirect(route('grading.show', $record))->assertSessionHasNoErrors();
+    expect((float) $record->gradingTemplate->fresh()->base_grade)->toBe(60.123456)
+        ->and((float) $other->gradingTemplate->base_grade)->toBe(50.0);
+
+    foreach (['-1', '100.000001', '1.1234567', 'invalid', ''] as $base) {
+        $this->actingAs($record->teacher)->put(route('grading.update', $record), ['base_grade' => $base])
+            ->assertSessionHasErrors('base_grade');
+    }
+    $this->actingAs($record->teacher)->from(route('grading.show', $record))
+        ->put(route('grading.update', $record), ['base_grade' => ['invalid']])
+        ->assertSessionHasErrors('base_grade');
+    $this->actingAs($record->teacher)->get(route('grading.show', $record))->assertOk()->assertSee('base_grade');
+    $this->actingAs(User::factory()->teacher()->create())
+        ->put(route('grading.update', $record), ['base_grade' => 70])->assertNotFound();
+    $this->actingAs(User::factory()->administrator()->create())
+        ->put(route('grading.update', $record), ['base_grade' => 70])->assertNotFound();
+    expect((float) $record->gradingTemplate->fresh()->base_grade)->toBe(60.123456);
+
+    $this->actingAs($record->teacher)->put(route('grading.update', $record), ['base_grade' => 100])
+        ->assertSessionHasNoErrors();
+    expect((float) $record->gradingTemplate->fresh()->base_grade)->toBe(100.0);
+});
+
 test('teachers create edit and delete components and activities', function () {
     $record = ClassRecord::factory()->create();
     $this->actingAs($record->teacher)->post(route('grading.store', $record));
@@ -38,11 +69,11 @@ test('teachers create edit and delete components and activities', function () {
     $this->actingAs($record->teacher)->put(route('grading.components.update', [$record, $period, $component]), [
         'name' => 'Class engagement', 'weight' => '15',
     ])->assertSessionHasNoErrors();
-    $this->actingAs($record->teacher)->get(route('grading.activities.create', [$record, $period, $component]))->assertOk();
     $data = ['name' => 'Activity 1', 'maximum' => '3.500001', 'allow_negative' => '0', 'include_in_raw' => '0', 'include_in_maximum' => '1'];
-    $this->actingAs($record->teacher)->post(route('grading.activities.store', [$record, $period, $component]), $data)->assertSessionHasNoErrors();
+    $this->actingAs($record->teacher)->post(route('scores.activities.store', [$record, $period, $component]), ['name' => 'Activity 1', 'maximum' => '3.500001'])->assertSessionHasNoErrors();
     $activity = $component->assessmentActivities()->firstOrFail();
     expect((float) $activity->maximum)->toBe(3.500001);
+    $this->actingAs($record->teacher)->put(route('grading.activities.update', [$record, $period, $component, $activity]), $data)->assertSessionHasNoErrors();
     $this->actingAs($record->teacher)->get(route('grading.show', $record))
         ->assertSee('Class engagement')->assertSee('Activity 1')->assertSee('Excluded');
     $this->actingAs($record->teacher)->get(route('grading.activities.edit', [$record, $period, $component, $activity]))->assertOk()->assertSee('Activity 1');
@@ -71,14 +102,15 @@ test('configuration validates decimal precision bounds and flags without roundin
             ->assertSessionHasErrors('weight');
     }
     foreach (['0', '-1', '1.1234567', '10000000000'] as $maximum) {
-        $this->actingAs($record->teacher)->post(route('grading.activities.store', [$record, $period, $component]), [
-            'name' => 'Exam', 'maximum' => $maximum, 'allow_negative' => 0, 'include_in_raw' => 1, 'include_in_maximum' => 1,
+        $this->actingAs($record->teacher)->post(route('scores.activities.store', [$record, $period, $component]), [
+            'maximum' => $maximum,
         ])->assertSessionHasErrors('maximum');
     }
-    $this->actingAs($record->teacher)->post(route('grading.activities.store', [$record, $period, $component]), [
+    $activity = AssessmentActivity::factory()->create(['grading_component_id' => $component->id]);
+    $this->actingAs($record->teacher)->put(route('grading.activities.update', [$record, $period, $component, $activity]), [
         'name' => 'Exam', 'maximum' => '10', 'allow_negative' => 'invalid',
     ])->assertSessionHasErrors(['allow_negative', 'include_in_raw', 'include_in_maximum']);
-    $this->assertDatabaseCount('assessment_activities', 0);
+    $this->assertDatabaseCount('assessment_activities', 1);
 });
 
 test('configuration is visible to administrators but editable only by the owning teacher', function () {
@@ -110,7 +142,7 @@ test('nested configuration ids cannot be forged across classes or periods', func
     $foreignComponent = $other->component;
     $foreignPeriod = $foreignComponent->period;
     $this->actingAs($record->teacher)->get(route('grading.components.create', [$record, $foreignPeriod]))->assertNotFound();
-    $this->actingAs($record->teacher)->get(route('grading.activities.create', [$record, $period, $foreignComponent]))->assertNotFound();
+    $this->actingAs($record->teacher)->post(route('scores.activities.store', [$record, $period, $foreignComponent]), ['maximum' => 10])->assertNotFound();
     $this->actingAs($record->teacher)->delete(route('grading.activities.destroy', [$record, $period, $component, $other]))->assertNotFound();
     $this->assertDatabaseHas('assessment_activities', ['id' => $other->id]);
 });

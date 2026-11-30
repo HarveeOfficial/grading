@@ -39,14 +39,14 @@ Status as of November 29, 2026. Checked items are implemented; unchecked items a
 - [x] Preserve enrollment when a student changes current section or is archived.
 - [x] Allow teachers to remove enrollments from their own records.
 - [ ] Add class-record editing and an appropriate deletion or archival workflow.
-- [x] Add a horizontally scrollable score sheet with assessment and grade columns.
+- [x] Add a one-student-at-a-time score sheet with assessment fields and grade summaries.
 
 ## 6. Grading templates and activities
 
 - [x] Inspect the workbook's grading formulas and representative worksheet differences.
 - [x] Store class-specific grading templates, periods, components, weights, and activities.
 - [x] Allow different configurations for different subjects and class records.
-- [x] Support activity creation, editing, deletion, maximum scores, and permitted negative scores.
+- [x] Add activities from the score sheet and edit or delete them in grading configuration, with maximum scores and optional negative scores.
 - [x] Configure independent raw-score and maximum inclusion for activities; support these flags in the standalone calculator.
 - [x] Validate positive activity maximum scores and flag components with no included maximum.
 - [ ] Integrate and verify all applicable workbook-specific formula dependencies and exceptions using persisted configurations.

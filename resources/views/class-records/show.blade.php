@@ -16,7 +16,8 @@
                 <p>{{ __('Academic year / semester') }}: {{ $classRecord->academicYear->name }} / {{ $classRecord->semester->name }}</p>
                 <p>{{ __('Instructor') }}: {{ $classRecord->teacher->name }}</p>
                 <p><a href="{{ route('grading.show', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Grading configuration') }}</a></p>
-                <p><a href="{{ route('scores.index', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Score sheet') }}</a></p>
+                <p><a href="{{ route('scores.index', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Individual score entry') }}</a></p>
+                <p><a href="{{ route('scores.excel', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Excel-style score sheet') }}</a></p>
                 <a href="{{ route('class-records.index') }}" class="text-sm text-indigo-700 underline">{{ __('Back to class records') }}</a>
             </div>
             @can('update', $classRecord)

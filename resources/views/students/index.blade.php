@@ -28,13 +28,7 @@
                         </select>
                     </div>
                     <div>
-                        <x-input-label for="section_id" :value="__('Current course, year and section')" />
-                        <select id="section_id" name="section_id" class="mt-1 block rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            <option value="">{{ __('All sections') }}</option>
-                            @foreach ($sections as $section)
-                                <option value="{{ $section->id }}" @selected(request('section_id') == $section->id)>{{ $section->label() }}</option>
-                            @endforeach
-                        </select>
+                        <x-section-select :sections="$sections" :label="__('Current course, year and section')" :placeholder="__('All sections')" :selected="request('section_id')" />
                     </div>
                     <x-primary-button>{{ __('Search') }}</x-primary-button>
                     <a href="{{ route('students.index') }}" class="text-sm text-gray-600 underline">{{ __('Clear') }}</a>

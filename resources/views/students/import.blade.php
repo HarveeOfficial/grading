@@ -14,13 +14,7 @@
                         <x-input-error :messages="$errors->get('file')" class="mt-2" />
                     </div>
                     <div>
-                        <x-input-label for="section_id" :value="__('Current course, year and section for new students (optional)')" />
-                        <select id="section_id" name="section_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            <option value="">{{ __('Not assigned') }}</option>
-                            @foreach ($sections as $section)
-                                <option value="{{ $section->id }}" @selected(old('section_id') == $section->id)>{{ $section->label() }}</option>
-                            @endforeach
-                        </select>
+                        <x-section-select :sections="$sections" :label="__('Current course, year and section for new students (optional)')" :placeholder="__('Not assigned')" :selected="old('section_id')" />
                         <x-input-error :messages="$errors->get('section_id')" class="mt-2" />
                     </div>
                     <div class="flex items-center gap-4">

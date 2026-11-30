@@ -15,7 +15,7 @@ class Gradebook
      * @param  Collection<int, StudentScore>  $scores
      * @return array{periods: array, overall: array}
      */
-    public function calculate(Collection $periods, Collection $scores): array
+    public function calculate(Collection $periods, Collection $scores, float $base): array
     {
         $scores = $scores->keyBy('assessment_activity_id');
         $results = [];
@@ -49,7 +49,7 @@ class Gradebook
                     ];
                 })->all(),
             ])->all();
-            $computed = $this->calculator->period($components);
+            $computed = $this->calculator->period($components, $base);
             $componentResults = [];
             foreach ($period->gradingComponents->values() as $index => $component) {
                 $componentResults[$component->id] = $computed['components'][$index];

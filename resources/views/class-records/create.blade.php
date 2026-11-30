@@ -6,13 +6,17 @@
                 @csrf
                 @foreach (['academic_year_id' => [__('Academic year'), $years], 'semester_id' => [__('Semester'), $semesters], 'subject_id' => [__('Subject'), $subjects], 'section_id' => [__('Course, year and section'), $sections]] as $field => [$label, $options])
                     <div>
-                        <x-input-label :for="$field" :value="$label" />
-                        <select id="{{ $field }}" name="{{ $field }}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            <option value="">{{ __('Select an option') }}</option>
-                            @foreach ($options as $option)
-                                <option value="{{ $option->id }}" @selected(old($field) == $option->id)>{{ $field === 'section_id' ? $option->label() : ($field === 'subject_id' ? $option->code.' - '.$option->title : $option->name) }}</option>
-                            @endforeach
-                        </select>
+                        @if ($field === 'section_id')
+                            <x-section-select :sections="$sections" :label="$label" :placeholder="__('Select an option')" :selected="old($field)" :required="true" />
+                        @else
+                            <x-input-label :for="$field" :value="$label" />
+                            <select id="{{ $field }}" name="{{ $field }}" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                <option value="">{{ __('Select an option') }}</option>
+                                @foreach ($options as $option)
+                                    <option value="{{ $option->id }}" @selected(old($field) == $option->id)>{{ $field === 'subject_id' ? $option->code.' - '.$option->title : $option->name }}</option>
+                                @endforeach
+                            </select>
+                        @endif
                         <x-input-error :messages="$errors->get($field)" class="mt-2" />
                     </div>
                 @endforeach

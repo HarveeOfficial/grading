@@ -35,14 +35,14 @@ class StudentController extends Controller
             ->orderBy('last_name')->orderBy('first_name')->orderBy('id')
             ->paginate(20)->withQueryString();
 
-        $sections = Section::with(['course', 'yearLevel'])->orderBy('name')->get();
+        $sections = Section::orderedForSelection();
 
         return view('students.index', compact('students', 'status', 'sections'));
     }
 
     public function create(): View
     {
-        return view('students.form', ['student' => new Student, 'sections' => Section::with(['course', 'yearLevel'])->orderBy('name')->get()]);
+        return view('students.form', ['student' => new Student, 'sections' => Section::orderedForSelection()]);
     }
 
     public function store(SaveStudentRequest $request): RedirectResponse
@@ -54,7 +54,7 @@ class StudentController extends Controller
 
     public function edit(Student $student): View
     {
-        return view('students.form', ['student' => $student, 'sections' => Section::with(['course', 'yearLevel'])->orderBy('name')->get()]);
+        return view('students.form', ['student' => $student, 'sections' => Section::orderedForSelection()]);
     }
 
     public function update(SaveStudentRequest $request, Student $student): RedirectResponse
@@ -81,7 +81,7 @@ class StudentController extends Controller
 
     public function importForm(): View
     {
-        return view('students.import', ['sections' => Section::with(['course', 'yearLevel'])->orderBy('name')->get()]);
+        return view('students.import', ['sections' => Section::orderedForSelection()]);
     }
 
     public function import(ImportStudentsRequest $request, StudentImporter $importer): RedirectResponse

@@ -15,24 +15,22 @@ use Illuminate\View\View;
 
 class AssessmentActivityController extends Controller
 {
-    public function create(ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent): View
-    {
-        return view('grading.activity-form', [
-            'classRecord' => $classRecord,
-            'gradingPeriod' => $gradingPeriod,
-            'gradingComponent' => $gradingComponent,
-            'assessmentActivity' => new AssessmentActivity,
-        ]);
-    }
-
     public function store(SaveAssessmentActivityRequest $request, ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent): RedirectResponse
     {
         DB::transaction(function () use ($classRecord, $gradingComponent, $request): void {
             ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
-            $gradingComponent->refresh()->assessmentActivities()->create($request->validated());
+            $activities = $gradingComponent->refresh()->assessmentActivities();
+            $activities->create([
+                'name' => $request->validated('name'),
+                'maximum' => $request->validated('maximum'),
+                'allow_negative' => false,
+                'include_in_raw' => true,
+                'include_in_maximum' => true,
+            ]);
         });
 
-        return redirect()->route('grading.show', $classRecord)->with('status', 'Assessment activity added.');
+        return back()->with('status', 'Assessment activity added for all enrolled students.')
+            ->with('active_component', $gradingComponent->id);
     }
 
     public function edit(ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent, AssessmentActivity $assessmentActivity): View

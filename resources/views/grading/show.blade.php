@@ -24,6 +24,25 @@
                 @endunless
             </div>
             @if ($classRecord->gradingTemplate)
+                <section class="space-y-3 bg-white p-6 shadow-sm sm:rounded-lg">
+                    <h3 class="text-lg font-semibold">{{ __('Grading base') }}</h3>
+                    <p class="text-sm text-gray-600">{{ __('Both periods use: sum of weighted components divided by 2, plus the base. The recommended base is 50. Bases above 50 may produce grades above 100.') }}</p>
+                    <p class="text-sm text-gray-600">{{ __('Configure component percentages below for each period. Changes apply only to this class.') }}</p>
+                    @can('update', $classRecord)
+                        <form method="POST" action="{{ route('grading.update', $classRecord) }}" class="flex flex-wrap items-end gap-3">
+                            @csrf @method('PUT')
+                            <div>
+                                <x-input-label for="base_grade" :value="__('Base')" />
+                                @php($baseValue = old('base_grade', $classRecord->gradingTemplate->base_grade))
+                                <x-text-input id="base_grade" name="base_grade" type="number" min="0" max="100" step="0.000001" :value="is_scalar($baseValue) ? $baseValue : ''" required class="mt-1 block w-32" />
+                                <x-input-error :messages="$errors->get('base_grade')" class="mt-2" />
+                            </div>
+                            <x-primary-button>{{ __('Save base') }}</x-primary-button>
+                        </form>
+                    @else
+                        <p class="text-sm text-gray-700">{{ __('Base:') }} {{ $classRecord->gradingTemplate->base_grade }}</p>
+                    @endcan
+                </section>
                 @foreach ($classRecord->gradingTemplate->periods->sortBy(fn ($period) => $period->name === 'midterm' ? 0 : 1) as $period)
                     <section class="space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
                         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -42,7 +61,6 @@
                                     </div>
                                     @can('update', $classRecord)
                                         <div class="flex flex-wrap gap-3 text-sm">
-                                            <a class="text-indigo-700 underline" href="{{ route('grading.activities.create', [$classRecord, $period, $component]) }}">{{ __('Add activity') }}</a>
                                             <a class="text-indigo-700 underline" href="{{ route('grading.components.edit', [$classRecord, $period, $component]) }}">{{ __('Edit component') }}</a>
                                             <form method="POST" action="{{ route('grading.components.destroy', [$classRecord, $period, $component]) }}" onsubmit="return confirm('{{ __('Delete this component and all its activities?') }}')">
                                                 @csrf @method('DELETE')

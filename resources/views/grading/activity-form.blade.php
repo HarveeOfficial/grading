@@ -1,10 +1,10 @@
 <x-app-layout>
-    <x-slot name="header"><h2 class="text-xl font-semibold text-gray-800">{{ $assessmentActivity->exists ? __('Edit activity') : __('Add activity') }}</h2></x-slot>
+    <x-slot name="header"><h2 class="text-xl font-semibold text-gray-800">{{ __('Edit activity') }}</h2></x-slot>
     <div class="py-12">
         <div class="mx-auto max-w-2xl px-4 sm:px-6 lg:px-8">
-            <form method="POST" action="{{ $assessmentActivity->exists ? route('grading.activities.update', [$classRecord, $gradingPeriod, $gradingComponent, $assessmentActivity]) : route('grading.activities.store', [$classRecord, $gradingPeriod, $gradingComponent]) }}" class="space-y-5 bg-white p-6 shadow-sm sm:rounded-lg">
+            <form method="POST" action="{{ route('grading.activities.update', [$classRecord, $gradingPeriod, $gradingComponent, $assessmentActivity]) }}" class="space-y-5 bg-white p-6 shadow-sm sm:rounded-lg">
                 @csrf
-                @if ($assessmentActivity->exists) @method('PUT') @endif
+                @method('PUT')
                 <p class="text-sm text-gray-600">{{ $gradingPeriod->name === 'midterm' ? __('Midterm') : __('Final') }} &middot; {{ $gradingComponent->name }}</p>
                 <div>
                     <x-input-label for="name" :value="__('Activity name')" />

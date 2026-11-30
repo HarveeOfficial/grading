@@ -32,13 +32,17 @@ Route::middleware('auth')->group(function () {
     Route::post('class-records/{classRecord}/students/section', [ClassRecordController::class, 'enrollSection'])->name('class-records.students.section');
     Route::delete('class-records/{classRecord}/students/{student}', [ClassRecordController::class, 'removeStudent'])->withTrashed()->name('class-records.students.destroy');
     Route::get('class-records/{classRecord}/scores', [StudentScoreController::class, 'index'])->middleware('can:view,classRecord')->name('scores.index');
+    Route::get('class-records/{classRecord}/scores/excel', [StudentScoreController::class, 'excel'])->middleware('can:view,classRecord')->name('scores.excel');
     Route::get('class-records/{classRecord}/score-history', [StudentScoreController::class, 'history'])->middleware('can:view,classRecord')->name('scores.history');
     Route::post('class-records/{classRecord}/scores/{student}/{assessmentActivity}', [StudentScoreController::class, 'store'])
         ->withTrashed()->middleware('can:update,classRecord')->name('scores.store');
+    Route::post('class-records/{classRecord}/scores/periods/{gradingPeriod}/components/{gradingComponent}/activities', [AssessmentActivityController::class, 'store'])
+        ->scopeBindings()->middleware('can:update,classRecord')->name('scores.activities.store');
 
     Route::prefix('class-records/{classRecord}/grading')->name('grading.')->scopeBindings()->group(function () {
         Route::get('/', [GradingTemplateController::class, 'show'])->middleware('can:view,classRecord')->name('show');
         Route::post('/', [GradingTemplateController::class, 'store'])->middleware('can:update,classRecord')->name('store');
+        Route::put('/', [GradingTemplateController::class, 'update'])->middleware('can:update,classRecord')->name('update');
 
         Route::middleware('can:update,classRecord')->group(function () {
             Route::get('periods/{gradingPeriod}/components/create', [GradingComponentController::class, 'create'])->name('components.create');
@@ -47,8 +51,6 @@ Route::middleware('auth')->group(function () {
             Route::put('periods/{gradingPeriod}/components/{gradingComponent}', [GradingComponentController::class, 'update'])->name('components.update');
             Route::delete('periods/{gradingPeriod}/components/{gradingComponent}', [GradingComponentController::class, 'destroy'])->name('components.destroy');
 
-            Route::get('periods/{gradingPeriod}/components/{gradingComponent}/activities/create', [AssessmentActivityController::class, 'create'])->name('activities.create');
-            Route::post('periods/{gradingPeriod}/components/{gradingComponent}/activities', [AssessmentActivityController::class, 'store'])->name('activities.store');
             Route::get('periods/{gradingPeriod}/components/{gradingComponent}/activities/{assessmentActivity}/edit', [AssessmentActivityController::class, 'edit'])->name('activities.edit');
             Route::put('periods/{gradingPeriod}/components/{gradingComponent}/activities/{assessmentActivity}', [AssessmentActivityController::class, 'update'])->name('activities.update');
             Route::delete('periods/{gradingPeriod}/components/{gradingComponent}/activities/{assessmentActivity}', [AssessmentActivityController::class, 'destroy'])->name('activities.destroy');

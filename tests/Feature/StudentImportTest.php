@@ -35,6 +35,29 @@ test('csv imports valid students and reports duplicates and invalid rows', funct
     $this->actingAs($admin)->get(route('students.import'))->assertOk()->assertSee('EXISTING');
 });
 
+test('imports a readable csv when its real path cannot be resolved', function () {
+    $admin = User::factory()->administrator()->create();
+    $path = tempnam(sys_get_temp_dir(), 'grading-csv-');
+    file_put_contents($path, "student_number,first_name,middle_name,last_name\n00123,Pat,,Lee\n");
+
+    try {
+        $file = new class($path, 'students.csv', 'text/csv', null, true) extends UploadedFile
+        {
+            public function getRealPath(): string|false
+            {
+                return false;
+            }
+        };
+
+        $this->actingAs($admin)->post(route('students.import.store'), ['file' => $file])
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('students', ['student_number' => '00123', 'first_name' => 'Pat']);
+    } finally {
+        unlink($path);
+    }
+});
+
 test('xlsx import preserves displayed leading zeroes and rejects formula cells', function () {
     $admin = User::factory()->administrator()->create();
     $spreadsheet = new Spreadsheet;

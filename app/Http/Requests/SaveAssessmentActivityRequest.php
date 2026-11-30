@@ -27,6 +27,13 @@ class SaveAssessmentActivityRequest extends FormRequest
      */
     public function rules(): array
     {
+        if ($this->routeIs('scores.activities.store')) {
+            return [
+                'name' => ['required', 'string', 'max:100'],
+                'maximum' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:9999999999.999999'],
+            ];
+        }
+
         return [
             'name' => ['required', 'string', 'max:100'],
             'maximum' => ['required', 'numeric', 'decimal:0,6', 'gt:0', 'max:9999999999.999999'],
