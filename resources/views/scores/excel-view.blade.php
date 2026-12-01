@@ -32,12 +32,13 @@
                 $periodsByName = $periods->keyBy('name');
                 $scoreMap = $scores->keyBy(fn($score) => $score->student_id.'-'.$score->assessment_activity_id);
                 $displayNumber = fn ($number) => $number === null ? '-' : rtrim(rtrim(number_format($number, 6, '.', ''), '0'), '.');
-                $activePeriod = 'midterm';
+                $requestedPeriod = request()->query('period');
+                $activePeriod = in_array($requestedPeriod, ['midterm', 'final'], true) ? $requestedPeriod : 'midterm';
                 $activeComponents = [
                     'midterm' => $periodsByName->get('midterm')?->gradingComponents->first()?->id,
                     'final' => $periodsByName->get('final')?->gradingComponents->first()?->id,
                 ];
-                $requestedComponent = old('activity_component', session('active_component'));
+                $requestedComponent = old('activity_component', session('active_component', request()->query('component')));
                 $requestedComponent = is_scalar($requestedComponent) ? (string) $requestedComponent : '';
                 foreach (['midterm', 'final'] as $name) {
                     $component = $periodsByName->get($name)?->gradingComponents->first(fn ($item) => (string) $item->id === $requestedComponent);
@@ -178,7 +179,17 @@
                         @endif
                     </section>
                 @endforeach
-                <div data-score-pagination>{{ $students->links() }}</div>
+                <div data-score-pagination
+                    x-effect="$el.querySelectorAll('a[href]').forEach(link => {
+                        const url = new URL(link.href);
+                        url.searchParams.set('period', activePeriod);
+                        if (activeComponents[activePeriod] != null) {
+                            url.searchParams.set('component', activeComponents[activePeriod]);
+                        } else {
+                            url.searchParams.delete('component');
+                        }
+                        link.href = url.toString();
+                    })">{{ $students->links() }}</div>
             </div>
         </div>
     </div>

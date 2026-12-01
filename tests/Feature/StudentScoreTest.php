@@ -229,6 +229,27 @@ test('the score sheet and grade summary paginate students', function () {
     expect(substr_count($this->actingAs($record->teacher)->get(route('scores.summary', $record))->getContent(), 'class="border-b hover:bg-blue-50"'))->toBe(15);
 });
 
+test('excel pagination restores the selected period and component', function () {
+    extract(scoreFixture());
+    $otherComponent = GradingComponent::factory()->create(['grading_period_id' => $midterm->id, 'name' => 'Projects']);
+    $record->students()->attach(Student::factory()->count(15)->create(['section_id' => $record->section_id]));
+
+    foreach ([['midterm', $otherComponent], ['final', $finalComponent]] as [$period, $component]) {
+        $this->actingAs($record->teacher)->get(route('scores.excel', [
+            'classRecord' => $record, 'page' => 2, 'period' => $period, 'component' => $component->id,
+        ]))->assertOk()
+            ->assertSee("activePeriod: '".$period."'", false)
+            ->assertSee('\u0022'.$period.'\u0022:'.$component->id, false)
+            ->assertSee('page=1', false);
+    }
+
+    $this->actingAs($record->teacher)->get(route('scores.excel', [
+        'classRecord' => $record, 'page' => 2, 'period' => 'final', 'component' => 'invalid',
+    ]))->assertOk()
+        ->assertSee("activePeriod: 'final'", false)
+        ->assertSee('\u0022final\u0022:'.$finalComponent->id, false);
+});
+
 test('zero blank and edits are distinct and each real change is audited', function () {
     extract(scoreFixture());
     $url = route('scores.store', [$record, $student, $midActivity]);
