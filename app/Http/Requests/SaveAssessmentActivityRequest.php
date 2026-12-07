@@ -40,6 +40,7 @@ class SaveAssessmentActivityRequest extends FormRequest
             'allow_negative' => ['required', 'boolean'],
             'include_in_raw' => ['required', 'boolean'],
             'include_in_maximum' => ['required', 'boolean'],
+            'grading_component_id' => ['sometimes', 'required', 'integer'],
         ];
     }
 }

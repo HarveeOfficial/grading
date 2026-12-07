@@ -35,15 +35,25 @@ class AssessmentActivityController extends Controller
 
     public function edit(ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent, AssessmentActivity $assessmentActivity): View
     {
-        return view('grading.activity-form', compact('classRecord', 'gradingPeriod', 'gradingComponent', 'assessmentActivity'));
+        $components = $gradingPeriod->gradingComponents()->orderBy('name')->orderBy('id')->get();
+
+        return view('grading.activity-form', compact('classRecord', 'gradingPeriod', 'gradingComponent', 'assessmentActivity', 'components'));
     }
 
     public function update(SaveAssessmentActivityRequest $request, ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent, AssessmentActivity $assessmentActivity): RedirectResponse
     {
-        DB::transaction(function () use ($classRecord, $assessmentActivity, $request): void {
+        DB::transaction(function () use ($classRecord, $gradingPeriod, $gradingComponent, $assessmentActivity, $request): void {
             ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
-            $activity = $assessmentActivity->refresh();
+            $activity = AssessmentActivity::query()->where('grading_component_id', $gradingComponent->id)->findOrFail($assessmentActivity->id);
             $data = $request->validated();
+            if (isset($data['grading_component_id'])) {
+                $destination = $gradingPeriod->gradingComponents()->find($data['grading_component_id']);
+                if ($destination === null) {
+                    throw ValidationException::withMessages(['grading_component_id' => 'Select a component in the same grading period.']);
+                }
+                $activity->component()->associate($destination);
+                unset($data['grading_component_id']);
+            }
             $maximum = ScoreValue::scaled((string) $data['maximum']);
             if ($activity->scores()->whereNotNull('value')->get(['id', 'value'])
                 ->contains(fn ($score) => ScoreValue::scaled($score->value) > $maximum)) {
@@ -52,7 +62,7 @@ class AssessmentActivityController extends Controller
             if (! (bool) $data['allow_negative'] && $activity->scores()->where('value', '<', 0)->exists()) {
                 throw ValidationException::withMessages(['allow_negative' => 'Negative scores already exist for this activity.']);
             }
-            $activity->update($data);
+            $activity->fill($data)->save();
         });
 
         return redirect()->route('grading.show', $classRecord)->with('status', 'Assessment activity updated.');

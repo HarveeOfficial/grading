@@ -20,10 +20,14 @@
                 @if ($student)
                     <form method="GET" action="{{ route('scores.index', $classRecord) }}" data-student-selector class="flex flex-wrap items-end gap-3">
                         <div class="min-w-64 flex-1">
+                            <x-input-label for="student-search" :value="__('Search name or student number')" />
+                            <x-text-input id="student-search" data-student-search type="search" class="mt-1 block w-full" autocomplete="off" />
+                        </div>
+                        <div class="min-w-64 flex-1">
                             <x-input-label for="student" :value="__('Student')" />
                             <select id="student" name="student" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                 @foreach ($students as $option)
-                                    <option value="{{ $option->id }}" @selected($option->id === $student->id)>{{ $option->student_number }} - {{ $option->last_name }}, {{ $option->first_name }}{{ $option->trashed() ? ' ('.__('Archived').')' : '' }}</option>
+                                    <option value="{{ $option->id }}" @selected($option->id === $student->id)>{{ $option->student_number }} - {{ $option->last_name }}, {{ $option->first_name }} {{ $option->middle_name }}{{ $option->trashed() ? ' ('.__('Archived').')' : '' }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -46,7 +50,8 @@
                     $scoreMap = $scores->keyBy('assessment_activity_id');
                     $displayNumber = fn ($number) => $number === null ? '-' : rtrim(rtrim(number_format($number, 6, '.', ''), '0'), '.');
                 @endphp
-                <div data-grade-row class="space-y-4">
+                <div data-grade-row class="space-y-4" x-data="{ hiddenActivities: {} }"
+                    @score-reveal.window="hiddenActivities[$event.detail.activity] = false">
                     @foreach (['midterm' => __('Midterm'), 'final' => __('Final')] as $periodName => $periodLabel)
                         @php($period = $periodsByName->get($periodName))
                         <section class="space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
@@ -86,13 +91,26 @@
                                             <p class="mt-2 text-sm text-gray-600">{{ __('This activity will be added for every student in this class.') }}</p>
                                         </details>
                                     @endif
+                                    @if ($component->assessmentActivities->isNotEmpty())
+                                        <details class="mt-3" x-show="true" style="display: none;">
+                                            <summary class="cursor-pointer text-sm font-medium text-indigo-700">{{ __('Show or hide activities') }}</summary>
+                                            <div class="mt-2 flex flex-wrap gap-4">
+                                                @foreach ($component->assessmentActivities as $activity)
+                                                    <label class="flex items-center gap-2 text-sm text-gray-700">
+                                                        <input type="checkbox" checked :checked="!hiddenActivities[{{ $activity->id }}]" @change="hiddenActivities[{{ $activity->id }}] = !$event.target.checked" class="rounded border-gray-300 text-indigo-600">
+                                                        {{ $activity->name }}
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                        </details>
+                                    @endif
                                     <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                         @forelse ($component->assessmentActivities as $activity)
                                             @php($value = $scoreMap->get($activity->id)?->value)
                                             @php($cellKey = ($student?->id ?? '').'-'.$activity->id)
                                             @php($oldScore = old('score_cell') === $cellKey && is_scalar(old('score')) ? old('score') : $value)
                                             @if ($student && auth()->user()->can('update', $classRecord))
-                                                <form method="POST" action="{{ route('scores.store', [$classRecord, $student->id, $activity]) }}" data-score-form class="rounded-md bg-gray-50 p-3">
+                                                <form method="POST" action="{{ route('scores.store', [$classRecord, $student->id, $activity]) }}" data-score-form data-activity-id="{{ $activity->id }}" x-show="!hiddenActivities[{{ $activity->id }}]" class="rounded-md bg-gray-50 p-3">
                                                     @csrf
                                                     <input type="hidden" name="score_cell" value="{{ $cellKey }}">
                                                     <label for="score-{{ $activity->id }}" class="block text-sm font-medium text-gray-700">{{ $activity->name }} <span class="font-normal text-gray-500">/ {{ $activity->maximum }}</span></label>
@@ -103,7 +121,7 @@
                                                     <span data-score-status role="status" class="block text-xs text-red-700"></span>
                                                 </form>
                                             @else
-                                                <div class="rounded-md bg-gray-50 p-3 text-sm">
+                                                <div x-show="!hiddenActivities[{{ $activity->id }}]" class="rounded-md bg-gray-50 p-3 text-sm">
                                                     <p class="font-medium">{{ $activity->name }} / {{ $activity->maximum }}</p>
                                                     <p class="mt-1">{{ $value ?? __('Missing') }}</p>
                                                 </div>
@@ -217,9 +235,10 @@
                 state.input.addEventListener('keydown', event => {
                     if (event.key !== 'Enter') return;
                     event.preventDefault();
-                    if (save(state) && states[index + 1]) {
-                        states[index + 1].input.focus();
-                        states[index + 1].input.select();
+                    const next = states.slice(index + 1).find(next => next.input.getClientRects().length > 0);
+                    if (save(state) && next) {
+                        next.input.focus();
+                        next.input.select();
                     }
                 });
                 state.form.addEventListener('submit', event => {
@@ -235,13 +254,21 @@
                 }
             });
             const navigationStatus = document.querySelector('[data-navigation-status]');
+            const revealScore = async state => {
+                window.dispatchEvent(new CustomEvent('score-reveal', {
+                    detail: { activity: Number(state.form.dataset.activityId) },
+                }));
+                if (window.Alpine) await window.Alpine.nextTick();
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                state.input.focus();
+            };
             const flushScores = async () => {
                 if (navigating) return false;
                 navigationStatus.textContent = '';
                 for (const state of states) {
                     if (!save(state)) {
                         navigationStatus.textContent = 'Fix the invalid score before leaving.';
-                        state.input.focus();
+                        await revealScore(state);
                         return false;
                     }
                 }
@@ -253,6 +280,8 @@
                     states.forEach(state => { state.input.readOnly = false; });
                     navigating = false;
                     navigationStatus.textContent = 'Some scores were not saved. Retry before leaving.';
+                    const failed = states.find(state => state.input.value !== state.saved || !state.input.checkValidity());
+                    if (failed) await revealScore(failed);
                     return false;
                 }
                 return true;
@@ -273,6 +302,13 @@
             });
             const selector = document.querySelector('[data-student-selector]');
             if (selector) selector.dataset.currentStudent = selector.elements.student.value;
+            const studentSearch = selector?.querySelector('[data-student-search]');
+            studentSearch?.addEventListener('input', () => {
+                const search = studentSearch.value.trim().toLowerCase();
+                Array.from(selector.elements.student.options).forEach(option => {
+                    option.hidden = search !== '' && !option.selected && !option.text.toLowerCase().includes(search);
+                });
+            });
             selector?.addEventListener('submit', event => {
                 event.preventDefault();
                 const url = new URL(selector.action);

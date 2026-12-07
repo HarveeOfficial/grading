@@ -50,9 +50,22 @@
                 }
             @endphp
 
+            <form method="GET" action="{{ route('scores.excel', $classRecord) }}" data-student-search-form class="flex flex-wrap items-end gap-3 rounded-lg bg-white p-4 shadow-sm">
+                <input type="hidden" name="period" value="{{ $activePeriod }}">
+                @if ($activeComponents[$activePeriod] !== null)
+                    <input type="hidden" name="component" value="{{ $activeComponents[$activePeriod] }}">
+                @endif
+                <div>
+                    <x-input-label for="student-search" :value="__('Search name or student number')" />
+                    <x-text-input id="student-search" name="search" type="search" class="mt-1 block w-full" :value="$search" maxlength="100" />
+                </div>
+                <x-primary-button>{{ __('Search') }}</x-primary-button>
+                <a data-student-search-clear href="{{ route('scores.excel', ['classRecord' => $classRecord, 'period' => $activePeriod, 'component' => $activeComponents[$activePeriod]]) }}" class="text-sm text-gray-600 underline" @if ($search === '') hidden @endif>{{ __('Clear') }}</a>
+            </form>
+
             <div data-grade-row class="space-y-4"
-                x-data="{ activePeriod: @js($activePeriod), activeComponents: @js($activeComponents) }"
-                @score-reveal.window="activePeriod = $event.detail.period; activeComponents[activePeriod] = $event.detail.component">
+                x-data="{ activePeriod: @js($activePeriod), activeComponents: @js($activeComponents), hiddenActivities: {} }"
+                @score-reveal.window="activePeriod = $event.detail.period; activeComponents[activePeriod] = $event.detail.component; hiddenActivities[$event.detail.activity] = false">
                 <div role="tablist" aria-label="{{ __('Grading period') }}" x-show="true" style="display: none;" class="flex gap-2 rounded-lg bg-white p-2 shadow-sm">
                     @foreach (['midterm' => __('Midterm'), 'final' => __('Final')] as $name => $label)
                         <button type="button" role="tab" id="period-tab-{{ $name }}" aria-controls="period-panel-{{ $name }}"
@@ -115,13 +128,26 @@
                                         @endcan
                                     </div>
 
+                                    @if ($component->assessmentActivities->isNotEmpty())
+                                        <details x-show="true" style="display: none;">
+                                            <summary class="cursor-pointer text-sm font-medium text-indigo-700">{{ __('Show or hide activities') }}</summary>
+                                            <div class="mt-2 flex flex-wrap gap-4">
+                                                @foreach ($component->assessmentActivities as $activity)
+                                                    <label class="flex items-center gap-2 text-sm text-gray-700">
+                                                        <input type="checkbox" checked :checked="!hiddenActivities[{{ $activity->id }}]" @change="hiddenActivities[{{ $activity->id }}] = !$event.target.checked" class="rounded border-gray-300 text-indigo-600">
+                                                        {{ $activity->name }}
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                        </details>
+                                    @endif
                                     <div class="overflow-x-auto rounded-lg border border-gray-200">
                                         <table class="w-full text-sm">
                                             <thead class="bg-gray-50">
                                                 <tr class="border-b">
                                                     <th class="sticky left-0 z-10 bg-gray-50 px-3 py-2 text-left font-semibold text-gray-900">{{ __('Student') }}</th>
                                                     @foreach ($component->assessmentActivities as $activity)
-                                                        <th class="px-3 py-2 text-center font-semibold text-gray-900">
+                                                        <th x-show="!hiddenActivities[{{ $activity->id }}]" class="px-3 py-2 text-center font-semibold text-gray-900">
                                                             <div class="whitespace-nowrap">{{ substr($activity->name, 0, 10) }}</div>
                                                             <div class="text-xs font-normal text-gray-600">/{{ $activity->maximum }}</div>
                                                         </th>
@@ -132,7 +158,7 @@
                                                     <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Exception') }}</th>
                                                 </tr>
                                             </thead>
-                                            <tbody>
+                                            <tbody data-student-results="{{ $component->id }}">
                                                 @forelse ($students as $student)
                                                     @php
                                                         $studentGrades = $gradesByStudent[$student->id] ?? null;
@@ -150,15 +176,15 @@
                                                                 $oldScore = old('score_cell') === $cellKey && is_scalar(old('score')) ? old('score') : $value;
                                                             @endphp
                                                             @if (auth()->user()->can('update', $classRecord))
-                                                                <td class="px-2 py-1">
-                                                                    <form method="POST" action="{{ route('scores.store', [$classRecord, $student->id, $activity]) }}" class="excel-score-form" data-cell-key="{{ $cellKey }}" data-student-id="{{ $student->id }}" data-period="{{ $periodName }}" data-component="{{ $component->id }}" data-student="{{ $student->last_name }}, {{ $student->first_name }}" data-activity="{{ $activity->name }}">
+                                                                <td x-show="!hiddenActivities[{{ $activity->id }}]" class="px-2 py-1">
+                                                                    <form method="POST" action="{{ route('scores.store', [$classRecord, $student->id, $activity]) }}" class="excel-score-form" data-cell-key="{{ $cellKey }}" data-student-id="{{ $student->id }}" data-period="{{ $periodName }}" data-component="{{ $component->id }}" data-activity-id="{{ $activity->id }}" data-student="{{ $student->last_name }}, {{ $student->first_name }}" data-activity="{{ $activity->name }}">
                                                                         @csrf
                                                                         <input type="hidden" name="score_cell" value="{{ $cellKey }}">
                                                                         <input name="score" data-saved="{{ $value ?? '' }}" type="number" step="0.000001" min="{{ $activity->allow_negative ? '-9999999999.999999' : '0' }}" max="{{ $activity->maximum }}" value="{{ $oldScore }}" placeholder="-" class="w-16 rounded border text-center {{ $value === null ? 'bg-yellow-100' : 'bg-white' }} text-sm focus:border-indigo-500 focus:ring-indigo-500">
                                                                     </form>
                                                                 </td>
                                                             @else
-                                                                <td class="px-2 py-1 text-center text-sm">{{ $value ?? '-' }}</td>
+                                                                <td x-show="!hiddenActivities[{{ $activity->id }}]" class="px-2 py-1 text-center text-sm">{{ $value ?? '-' }}</td>
                                                             @endif
                                                         @endforeach
                                                         <td data-result="raw" class="px-3 py-2 text-center text-sm font-medium">{{ $displayNumber($componentResult['raw'] ?? null) }}</td>
@@ -168,7 +194,7 @@
                                                     </tr>
                                                 @empty
                                                     <tr>
-                                                        <td colspan="100" class="px-3 py-4 text-center text-sm text-gray-500">{{ __('No students enrolled.') }}</td>
+                                                        <td colspan="100" class="px-3 py-4 text-center text-sm text-gray-500">{{ $search !== '' ? __('No students match your search.') : __('No students enrolled.') }}</td>
                                                     </tr>
                                                 @endforelse
                                             </tbody>
@@ -215,18 +241,7 @@
                 }
             };
 
-            const forms = Array.from(document.querySelectorAll('.excel-score-form'), form => {
-                const input = form.elements.score;
-                return {
-                    form,
-                    input,
-                    saved: input.dataset.saved,
-                    pending: 0,
-                    queued: null,
-                    timer: null,
-                    error: ''
-                };
-            });
+            let forms = [];
 
             const updateNotification = () => {
                 clearTimeout(notificationTimer);
@@ -306,21 +321,33 @@
                 return true;
             };
 
-            forms.forEach((state) => {
-                state.input.addEventListener('input', () => {
-                    clearTimeout(state.timer);
-                    state.error = '';
-                    updateNotification();
-                    state.timer = setTimeout(() => save(state), 500);
+            const initializeForms = () => {
+                forms = Array.from(document.querySelectorAll('.excel-score-form'), form => {
+                    const input = form.elements.score;
+                    const state = {
+                        form,
+                        input,
+                        saved: input.dataset.saved,
+                        pending: 0,
+                        queued: null,
+                        timer: null,
+                        error: ''
+                    };
+                    input.addEventListener('input', () => {
+                        clearTimeout(state.timer);
+                        state.error = '';
+                        updateNotification();
+                        state.timer = setTimeout(() => save(state), 500);
+                    });
+                    input.addEventListener('change', () => save(state));
+                    form.addEventListener('submit', event => {
+                        event.preventDefault();
+                        save(state);
+                    });
+                    return state;
                 });
-
-                state.input.addEventListener('change', () => save(state));
-
-                state.form.addEventListener('submit', event => {
-                    event.preventDefault();
-                    save(state);
-                });
-            });
+            };
+            initializeForms();
 
             const hasUnsaved = () => forms.some(state =>
                 state.pending > 0 || state.input.value !== state.saved || !state.input.checkValidity()
@@ -334,17 +361,25 @@
             });
 
             const navigationStatus = document.querySelector('[data-navigation-status]');
+            const revealScore = async state => {
+                window.dispatchEvent(new CustomEvent('score-reveal', {
+                    detail: {
+                        period: state.form.dataset.period,
+                        component: Number(state.form.dataset.component),
+                        activity: Number(state.form.dataset.activityId),
+                    },
+                }));
+                if (window.Alpine) await window.Alpine.nextTick();
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                state.input.focus();
+            };
             const flushScores = async () => {
                 if (navigating) return false;
                 navigationStatus.textContent = '';
                 for (const state of forms) {
                     if (!save(state)) {
                         navigationStatus.textContent = 'Fix invalid scores before leaving.';
-                        window.dispatchEvent(new CustomEvent('score-reveal', {
-                            detail: { period: state.form.dataset.period, component: Number(state.form.dataset.component) },
-                        }));
-                        await new Promise(resolve => requestAnimationFrame(resolve));
-                        state.input.focus();
+                        await revealScore(state);
                         return false;
                     }
                 }
@@ -359,6 +394,8 @@
                     forms.forEach(state => { state.input.readOnly = false; });
                     navigating = false;
                     navigationStatus.textContent = 'Some scores were not saved. Retry before leaving.';
+                    const failed = forms.find(state => state.input.value !== state.saved || !state.input.checkValidity());
+                    if (failed) await revealScore(failed);
                     return false;
                 }
                 return true;
@@ -370,7 +407,7 @@
                 }
             };
 
-            document.querySelectorAll('[data-score-navigation], [data-score-pagination] a[href]').forEach(link => {
+            document.querySelectorAll('[data-score-navigation]').forEach(link => {
                 link.addEventListener('click', event => {
                     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                     event.preventDefault();
@@ -382,6 +419,58 @@
                     event.preventDefault();
                     if (await flushScores()) form.submit();
                 });
+            });
+            const studentSearchForm = document.querySelector('[data-student-search-form]');
+            const searchClear = document.querySelector('[data-student-search-clear]');
+            const pagination = document.querySelector('[data-score-pagination]');
+            const loadStudents = async url => {
+                if (!await flushScores()) return;
+
+                try {
+                    navigationStatus.textContent = 'Loading students...';
+                    const response = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                    if (!response.ok || response.redirected) throw new Error('Unable to load students. Please try again.');
+                    const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+                    const currentResults = Array.from(document.querySelectorAll('[data-student-results]'));
+                    const nextResults = Array.from(next.querySelectorAll('[data-student-results]'));
+                    const nextPagination = next.querySelector('[data-score-pagination]');
+                    if (!nextPagination || currentResults.length !== nextResults.length ||
+                        currentResults.some((result, index) => result.dataset.studentResults !== nextResults[index].dataset.studentResults)) {
+                        throw new Error('The score sheet changed. Reload the page to continue.');
+                    }
+
+                    currentResults.forEach((result, index) => {
+                        result.innerHTML = nextResults[index].innerHTML;
+                    });
+                    pagination.innerHTML = nextPagination.innerHTML;
+                    initializeForms();
+                    const search = url.searchParams.get('search') || '';
+                    studentSearchForm.elements.search.value = search;
+                    searchClear.hidden = search === '';
+                    navigationStatus.textContent = '';
+                } catch (error) {
+                    navigationStatus.textContent = error.message || 'Unable to load students. Please try again.';
+                } finally {
+                    forms.forEach(state => { state.input.readOnly = false; });
+                    navigating = false;
+                }
+            };
+            studentSearchForm.addEventListener('submit', event => {
+                event.preventDefault();
+                const url = new URL(studentSearchForm.action);
+                url.searchParams.set('search', studentSearchForm.elements.search.value);
+                loadStudents(url);
+            });
+            searchClear.addEventListener('click', event => {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                loadStudents(new URL(studentSearchForm.action));
+            });
+            pagination.addEventListener('click', event => {
+                const link = event.target.closest('a[href]');
+                if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                loadStudents(new URL(link.href));
             });
         })();
     </script>

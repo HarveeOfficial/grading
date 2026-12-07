@@ -155,11 +155,19 @@ class StudentScoreController extends Controller
         return $gradesByStudent;
     }
 
-    public function excel(ClassRecord $classRecord, Gradebook $gradebook): View
+    public function excel(Request $request, ClassRecord $classRecord, Gradebook $gradebook): View
     {
+        $search = $request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? '';
         $classRecord->load(['subject', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->paginate(15)->withQueryString();
+        $students = $classRecord->students()
+            ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
+                ->where('students.student_number', 'like', '%'.$search.'%')
+                ->orWhere('students.first_name', 'like', '%'.$search.'%')
+                ->orWhere('students.middle_name', 'like', '%'.$search.'%')
+                ->orWhere('students.last_name', 'like', '%'.$search.'%')))
+            ->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')
+            ->paginate(15)->withQueryString();
         $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students->getCollection(), $gradebook);
 
         $scores = StudentScore::query()
@@ -169,7 +177,7 @@ class StudentScoreController extends Controller
             ->select('student_scores.*', 'class_record_students.student_id')
             ->get();
 
-        return view('scores.excel-view', compact('classRecord', 'periods', 'students', 'scores', 'gradesByStudent'));
+        return view('scores.excel-view', compact('classRecord', 'periods', 'students', 'scores', 'gradesByStudent', 'search'));
     }
 
     public function history(ClassRecord $classRecord): View

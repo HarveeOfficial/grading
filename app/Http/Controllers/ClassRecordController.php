@@ -95,13 +95,21 @@ class ClassRecordController extends Controller
         return redirect()->route('class-records.show', $record)->with('status', 'Class record created.');
     }
 
-    public function show(ClassRecord $classRecord): View
+    public function show(Request $request, ClassRecord $classRecord): View
     {
         Gate::authorize('view', $classRecord);
+        $search = $request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? '';
         $classRecord->load(['teacher', 'academicYear', 'semester', 'subject', 'section.course', 'section.yearLevel']);
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->paginate(20);
+        $students = $classRecord->students()
+            ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
+                ->where('students.student_number', 'like', '%'.$search.'%')
+                ->orWhere('students.first_name', 'like', '%'.$search.'%')
+                ->orWhere('students.middle_name', 'like', '%'.$search.'%')
+                ->orWhere('students.last_name', 'like', '%'.$search.'%')))
+            ->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')
+            ->paginate(20)->withQueryString();
 
-        return view('class-records.show', compact('classRecord', 'students'));
+        return view('class-records.show', compact('classRecord', 'students', 'search'));
     }
 
     public function enroll(Request $request, ClassRecord $classRecord): RedirectResponse

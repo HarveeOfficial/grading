@@ -4,6 +4,8 @@ use App\Models\AssessmentActivity;
 use App\Models\ClassRecord;
 use App\Models\GradingComponent;
 use App\Models\GradingPeriod;
+use App\Models\Student;
+use App\Models\StudentScore;
 use App\Models\User;
 
 test('teachers set up independent midterm and final configurations for their classes', function () {
@@ -94,6 +96,74 @@ test('teachers create edit and delete components and activities', function () {
     $this->actingAs($record->teacher)->delete(route('grading.components.destroy', [$record, $period, $component]))->assertSessionHasNoErrors();
     $this->assertDatabaseMissing('grading_components', ['id' => $component->id]);
     $this->assertDatabaseMissing('assessment_activities', ['id' => $remaining->id]);
+});
+
+test('moving an activity keeps scores and history and recalculates both components', function () {
+    $component = GradingComponent::factory()->create(['name' => 'Quizzes']);
+    $period = $component->period;
+    $record = $period->template->classRecord;
+    $destination = GradingComponent::factory()->create(['grading_period_id' => $period->id, 'name' => 'Projects']);
+    $activity = AssessmentActivity::factory()->create(['grading_component_id' => $component->id, 'name' => 'Moved quiz', 'maximum' => 10]);
+    $remaining = AssessmentActivity::factory()->create(['grading_component_id' => $component->id, 'maximum' => 10]);
+    $existing = AssessmentActivity::factory()->create(['grading_component_id' => $destination->id, 'maximum' => 10]);
+    $student = Student::factory()->create(['section_id' => $record->section_id]);
+    $record->students()->attach($student);
+
+    foreach ([[$activity, 5], [$remaining, 8], [$existing, 4]] as [$item, $score]) {
+        $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $item]), ['score' => $score])->assertOk();
+    }
+    $savedScore = StudentScore::where('assessment_activity_id', $activity->id)->firstOrFail();
+    $changeId = $savedScore->changes()->firstOrFail()->id;
+    $params = [$record, $period, $component, $activity];
+
+    $this->actingAs($record->teacher)->get(route('grading.activities.edit', $params))
+        ->assertOk()->assertSee('Projects')->assertSee('Quizzes')->assertSee('keeps its scores and history');
+    $this->actingAs($record->teacher)->get(route('grading.show', $record))->assertSee('Edit / move');
+    $this->actingAs($record->teacher)->put(route('grading.activities.update', $params), [
+        'name' => $activity->name, 'maximum' => 4, 'allow_negative' => 0,
+        'include_in_raw' => 1, 'include_in_maximum' => 1, 'grading_component_id' => $destination->id,
+    ])->assertSessionHasErrors('maximum');
+    expect($activity->fresh()->grading_component_id)->toBe($component->id);
+    $this->actingAs($record->teacher)->put(route('grading.activities.update', $params), [
+        'name' => $activity->name, 'maximum' => 10, 'allow_negative' => 0,
+        'include_in_raw' => 1, 'include_in_maximum' => 1, 'grading_component_id' => $destination->id,
+    ])->assertRedirect(route('grading.show', $record))->assertSessionHasNoErrors();
+
+    expect($activity->fresh()->grading_component_id)->toBe($destination->id);
+    $this->assertDatabaseHas('student_scores', ['id' => $savedScore->id, 'assessment_activity_id' => $activity->id, 'value' => 5]);
+    $this->assertDatabaseHas('score_changes', ['id' => $changeId, 'student_score_id' => $savedScore->id]);
+    $this->actingAs($record->teacher)->get(route('scores.index', [$record, 'student' => $student->id]))
+        ->assertOk()->assertViewHas('grade', fn ($grade) => $grade['periods']['midterm']['components'][$component->id]['raw'] == 8
+            && $grade['periods']['midterm']['components'][$destination->id]['raw'] == 9);
+    $this->actingAs($record->teacher)->get(route('scores.history', $record))
+        ->assertOk()->assertSee('Moved quiz')->assertSee('Projects');
+});
+
+test('activity moves reject other periods or classes and unauthorized teachers', function () {
+    $activity = AssessmentActivity::factory()->create(['name' => 'Original']);
+    $component = $activity->component;
+    $period = $component->period;
+    $record = $period->template->classRecord;
+    $otherPeriod = GradingPeriod::factory()->create(['grading_template_id' => $period->grading_template_id, 'name' => GradingPeriod::FINAL]);
+    $otherPeriodComponent = GradingComponent::factory()->create(['grading_period_id' => $otherPeriod->id, 'name' => 'Other period']);
+    $otherClassComponent = GradingComponent::factory()->create(['name' => 'Other class']);
+    $params = [$record, $period, $component, $activity];
+    $data = ['name' => 'Changed', 'maximum' => 20, 'allow_negative' => 0, 'include_in_raw' => 1, 'include_in_maximum' => 1];
+
+    $this->actingAs($record->teacher)->get(route('grading.activities.edit', $params))
+        ->assertOk()->assertDontSee('Other period')->assertDontSee('Other class');
+    foreach ([$otherPeriodComponent->id, $otherClassComponent->id, 999999] as $destination) {
+        $this->actingAs($record->teacher)->put(route('grading.activities.update', $params), [
+            ...$data, 'grading_component_id' => $destination,
+        ])->assertSessionHasErrors('grading_component_id');
+    }
+    $this->actingAs(User::factory()->teacher()->create())
+        ->put(route('grading.activities.update', $params), [...$data, 'grading_component_id' => $component->id])->assertNotFound();
+    $this->actingAs(User::factory()->administrator()->create())
+        ->put(route('grading.activities.update', $params), [...$data, 'grading_component_id' => $component->id])->assertNotFound();
+    $this->assertDatabaseHas('assessment_activities', [
+        'id' => $activity->id, 'name' => 'Original', 'grading_component_id' => $component->id,
+    ]);
 });
 
 test('configuration accepts only whole component weights and validates activity precision and flags', function () {

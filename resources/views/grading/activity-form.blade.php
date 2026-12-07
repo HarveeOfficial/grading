@@ -7,6 +7,16 @@
                 @method('PUT')
                 <p class="text-sm text-gray-600">{{ $gradingPeriod->name === 'midterm' ? __('Midterm') : __('Final') }} &middot; {{ $gradingComponent->name }}</p>
                 <div>
+                    <x-input-label for="grading_component_id" :value="__('Component')" />
+                    <select id="grading_component_id" name="grading_component_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        @foreach ($components as $component)
+                            <option value="{{ $component->id }}" @selected(old('grading_component_id', $gradingComponent->id) == $component->id)>{{ $component->name }}</option>
+                        @endforeach
+                    </select>
+                    <x-input-error :messages="$errors->get('grading_component_id')" class="mt-2" />
+                    <p class="mt-1 text-sm text-gray-600">{{ __('Moving an activity keeps its scores and history, but changes calculated grades. History will show the new component.') }}</p>
+                </div>
+                <div>
                     <x-input-label for="name" :value="__('Activity name')" />
                     <x-text-input id="name" name="name" :value="old('name', $assessmentActivity->name)" maxlength="100" required class="mt-1 block w-full" />
                     <x-input-error :messages="$errors->get('name')" class="mt-2" />

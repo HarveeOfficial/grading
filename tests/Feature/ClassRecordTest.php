@@ -49,6 +49,32 @@ test('teachers only see and modify their own class records while administrators 
     $this->assertDatabaseHas('class_record_students', ['class_record_id' => $record->id, 'student_id' => $student->id]);
 });
 
+test('class record student search matches names and student numbers within that class', function () {
+    $record = ClassRecord::factory()->create();
+    $matchingStudent = Student::factory()->create([
+        'student_number' => 'LOOKUP-123',
+        'first_name' => 'Taylor',
+        'last_name' => 'Rivera',
+    ]);
+    $otherStudent = Student::factory()->create(['student_number' => 'UNRELATED-456']);
+    $outsideStudent = Student::factory()->create(['student_number' => 'LOOKUP-OUTSIDE']);
+    $record->students()->attach([$matchingStudent->id, $otherStudent->id]);
+    ClassRecord::factory()->create()->students()->attach($outsideStudent);
+
+    foreach (['LOOKUP-123', 'Rivera'] as $search) {
+        $this->actingAs($record->teacher)->get(route('class-records.show', [$record, 'search' => $search]))
+            ->assertOk()
+            ->assertViewHas('students', fn ($students) => $students->total() === 1
+                && $students->first()->is($matchingStudent))
+            ->assertSee($search);
+    }
+
+    $this->actingAs($record->teacher)->get(route('class-records.show', [$record, 'search' => 'no-match']))
+        ->assertOk()
+        ->assertSee('No students match your search.')
+        ->assertDontSee('UNRELATED-456');
+});
+
 test('class record filters combine subject search and subject selection with section, academic year and semester', function () {
     $teacher = User::factory()->teacher()->create();
     $record = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);

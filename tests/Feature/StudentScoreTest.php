@@ -37,6 +37,58 @@ test('excel score sheet provides a separate save notification with score context
         ->assertDontSee('class="score-status', false);
 });
 
+test('both score sheets provide visibility controls for each activity', function () {
+    extract(scoreFixture());
+    $other = AssessmentActivity::factory()->create(['grading_component_id' => $midComponent->id, 'name' => 'Quiz 2']);
+
+    foreach (['scores.index', 'scores.excel'] as $route) {
+        $response = $this->actingAs($record->teacher)->get(route($route, $record))
+            ->assertOk()
+            ->assertSee('Show or hide activities');
+
+        foreach ([$midActivity, $other, $finalActivity] as $activity) {
+            $response->assertSee('data-activity-id="'.$activity->id.'"', false)
+                ->assertSee('hiddenActivities['.$activity->id.']', false);
+        }
+    }
+});
+
+test('individual score entry has a searchable student selector', function () {
+    extract(scoreFixture());
+    $other = Student::factory()->create(['section_id' => $record->section_id, 'student_number' => 'STUDENT-02']);
+    $record->students()->attach($other);
+
+    $this->actingAs($record->teacher)->get(route('scores.index', $record))
+        ->assertOk()
+        ->assertSee('data-student-search', false)
+        ->assertSee($student->student_number)
+        ->assertSee($other->student_number);
+});
+
+test('excel score sheet searches enrolled students by name and number', function () {
+    extract(scoreFixture());
+    $student->update(['first_name' => 'Pat', 'last_name' => 'Lee']);
+    $other = Student::factory()->create([
+        'section_id' => $record->section_id,
+        'student_number' => 'OTHER-02',
+        'last_name' => 'Rivers',
+    ]);
+    $record->students()->attach($other);
+
+    foreach ([['STUDENT-01', $student], ['Rivers', $other]] as [$search, $expectedStudent]) {
+        $this->actingAs($record->teacher)->get(route('scores.excel', [$record, 'search' => $search]))
+            ->assertOk()
+            ->assertViewHas('students', fn ($students) => $students->total() === 1
+                && $students->first()->is($expectedStudent))
+            ->assertSee($search);
+    }
+
+    $this->actingAs($record->teacher)->get(route('scores.excel', [$record, 'search' => 'missing']))
+        ->assertOk()
+        ->assertSee('No students match your search.')
+        ->assertDontSee('STUDENT-01');
+});
+
 test('excel score sheet restores saved scores in the correct student and activity cells', function () {
     extract(scoreFixture());
     $other = Student::factory()->create(['section_id' => $record->section_id]);

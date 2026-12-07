@@ -41,6 +41,16 @@
             @endcan
             <div class="overflow-x-auto bg-white p-6 shadow-sm sm:rounded-lg">
                 <h3 class="mb-4 font-semibold">{{ __('Enrolled students') }}</h3>
+                <form method="GET" action="{{ route('class-records.show', $classRecord) }}" class="mb-5 flex flex-wrap items-end gap-3">
+                    <div>
+                        <x-input-label for="student-search" :value="__('Search name or student number')" />
+                        <x-text-input id="student-search" name="search" type="search" class="mt-1 block w-full" :value="$search" maxlength="100" />
+                    </div>
+                    <x-primary-button>{{ __('Search') }}</x-primary-button>
+                    @if ($search !== '')
+                        <a href="{{ route('class-records.show', $classRecord) }}" class="text-sm text-gray-600 underline">{{ __('Clear') }}</a>
+                    @endif
+                </form>
                 <table class="w-full text-left text-sm">
                     <thead class="border-b text-gray-600"><tr>
                         <th class="px-3 py-3">{{ __('Student number') }}</th>
@@ -65,7 +75,7 @@
                                 @endcan
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="px-3 py-6 text-gray-500">{{ __('No students enrolled.') }}</td></tr>
+                            <tr><td colspan="4" class="px-3 py-6 text-gray-500">{{ $search !== '' ? __('No students match your search.') : __('No students enrolled.') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>

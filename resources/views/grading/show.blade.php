@@ -91,7 +91,7 @@
                                                     @can('update', $classRecord)
                                                         <td class="px-2 py-2">
                                                             <div class="flex gap-3">
-                                                                <a class="text-indigo-700 underline" href="{{ route('grading.activities.edit', [$classRecord, $period, $component, $activity]) }}">{{ __('Edit') }}</a>
+                                                                <a class="text-indigo-700 underline" href="{{ route('grading.activities.edit', [$classRecord, $period, $component, $activity]) }}">{{ __('Edit / move') }}</a>
                                                                 <form method="POST" action="{{ route('grading.activities.destroy', [$classRecord, $period, $component, $activity]) }}" onsubmit="return confirm('{{ __('Permanently delete this activity and ALL its scores and score history? This cannot be undone.') }}')">
                                                                     @csrf @method('DELETE')
                                                                     <button class="text-red-700 underline" type="submit">{{ __('Delete') }}</button>
