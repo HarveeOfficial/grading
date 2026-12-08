@@ -54,7 +54,7 @@
                             @php($periodGrade = $class['grade']['periods'][$period->name])
                             @php($activities = $period->gradingComponents->flatMap(fn ($component) => $component->assessmentActivities))
                             @php($missingCount = $activities->filter(fn ($activity) => $class['scores']->get($activity->id)?->value === null)->count())
-                            <section class="rounded-xl border border-slate-200 bg-white">
+                            <section class="rounded-xl border border-slate-200 bg-white" x-data="{ activeComponent: @js($period->gradingComponents->first()?->id) }">
                                 <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
                                     <div>
                                         <h3 class="text-base font-bold text-slate-900">{{ __(ucfirst($period->name)) }}</h3>
@@ -69,27 +69,45 @@
                                         <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">{{ __('No missing scores') }}</span>
                                     @endif
                                 </div>
-                                <div class="divide-y divide-slate-100">
-                                    @forelse ($period->gradingComponents as $component)
-                                        <div class="px-5 py-4">
-                                            <h4 class="text-sm font-semibold text-slate-700">{{ $component->name }}</h4>
-                                            @if ($component->assessmentActivities->isNotEmpty())
-                                                <ul class="mt-3 space-y-2">
-                                                    @foreach ($component->assessmentActivities as $activity)
-                                                        @php($value = $class['scores']->get($activity->id)?->value)
-                                                        <li class="flex items-center justify-between gap-4 rounded-lg px-3 py-2.5 text-sm {{ $value === null ? 'bg-amber-50' : 'bg-slate-50' }}">
-                                                            <span class="min-w-0 break-words text-slate-700">{{ $activity->name }}</span>
-                                                            <span class="shrink-0 font-semibold {{ $value === null ? 'text-amber-800' : 'text-slate-900' }}">{{ $value === null ? __('Missing') : $displayNumber($value) }}</span>
-                                                        </li>
-                                                    @endforeach
-                                                </ul>
-                                            @else
-                                                <p class="mt-2 text-sm text-slate-500">{{ __('No activities configured.') }}</p>
-                                            @endif
+                                <div class="px-5 py-4">
+                                    @if ($period->gradingComponents->isNotEmpty())
+                                        <div role="tablist" aria-label="{{ __('Assessment components') }}" x-show="true" style="display: none;" class="flex flex-wrap gap-2 border-b border-slate-200">
+                                            @foreach ($period->gradingComponents as $component)
+                                                <button type="button" role="tab"
+                                                    id="student-component-tab-{{ $record->id }}-{{ $period->name }}-{{ $component->id }}"
+                                                    aria-controls="student-component-panel-{{ $record->id }}-{{ $period->name }}-{{ $component->id }}"
+                                                    :aria-selected="activeComponent === {{ $component->id }}"
+                                                    :tabindex="activeComponent === {{ $component->id }} ? 0 : -1"
+                                                    @click="activeComponent = {{ $component->id }}"
+                                                    @keydown.arrow-right.prevent="const tab = $el.nextElementSibling || $el.parentElement.firstElementChild; tab.click(); tab.focus()"
+                                                    @keydown.arrow-left.prevent="const tab = $el.previousElementSibling || $el.parentElement.lastElementChild; tab.click(); tab.focus()"
+                                                    :class="activeComponent === {{ $component->id }} ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-slate-600 hover:text-slate-900'"
+                                                    class="border-b-2 px-3 py-2 text-sm font-medium">{{ $component->name }}</button>
+                                            @endforeach
                                         </div>
-                                    @empty
+                                        @foreach ($period->gradingComponents as $component)
+                                            <div id="student-component-panel-{{ $record->id }}-{{ $period->name }}-{{ $component->id }}"
+                                                role="tabpanel"
+                                                aria-labelledby="student-component-tab-{{ $record->id }}-{{ $period->name }}-{{ $component->id }}"
+                                                x-show="activeComponent === {{ $component->id }}" class="pt-4">
+                                                @if ($component->assessmentActivities->isNotEmpty())
+                                                    <ul class="space-y-2">
+                                                        @foreach ($component->assessmentActivities as $activity)
+                                                            @php($value = $class['scores']->get($activity->id)?->value)
+                                                            <li class="flex items-center justify-between gap-4 rounded-lg px-3 py-2.5 text-sm {{ $value === null ? 'bg-amber-50' : 'bg-slate-50' }}">
+                                                                <span class="min-w-0 break-words text-slate-700">{{ $activity->name }}</span>
+                                                                <span class="shrink-0 font-semibold {{ $value === null ? 'text-amber-800' : 'text-slate-900' }}">{{ $value === null ? __('Missing') : $displayNumber($value) }}</span>
+                                                            </li>
+                                                        @endforeach
+                                                    </ul>
+                                                @else
+                                                    <p class="text-sm text-slate-500">{{ __('No activities configured.') }}</p>
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    @else
                                         <p class="px-5 py-4 text-sm text-slate-500">{{ __('No components configured.') }}</p>
-                                    @endforelse
+                                    @endif
                                 </div>
                             </section>
                             @empty

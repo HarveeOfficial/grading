@@ -102,13 +102,13 @@
             </section>
 
             <section class="mx-auto max-w-6xl px-6 pb-20">
-                <h2 class="text-center text-2xl font-bold">{{ __('Everything a teacher needs') }}</h2>
+                <h2 class="text-center text-2xl font-bold">{{ __('Everything you need') }}</h2>
                 <div class="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                     @foreach ([
                         [__('Excel-style score sheet'), __('Type scores in a grid with Midterm and Final tabs. Everything saves automatically.')],
-                        [__('Custom grading setup'), __('Set the percentage of each component and the base grade for every subject.')],
-                        [__('Instant grades'), __('Component totals, period grades, overall grade and remarks update as you type.')],
-                        [__('Import & export'), __('Import students from CSV and export the grade summary or full class record.')],
+                        [__('Customizable grading system'), __('Set your own component percentages and base grade per subject. Midterm, Final and Overall grades are computed instantly.')],
+                        [__('Student portal'), __('Students can log in to view their scores and grades. No need to print and distribute grade sheets.')],
+                        [__('Secure and private'), __('All data is stored securely in the cloud. Only you and your students can access your account.')],
                     ] as [$title, $text])
                         <div class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
                             <h3 class="font-semibold text-indigo-700">{{ $title }}</h3>

@@ -47,13 +47,16 @@ test('the portal shows only the students own scores and identifies zero and miss
     GradingPeriod::factory()->create(['grading_template_id' => $template->id, 'name' => 'final']);
     $period = GradingPeriod::factory()->create(['grading_template_id' => $template->id, 'name' => 'midterm']);
     $component = GradingComponent::factory()->create(['grading_period_id' => $period->id, 'name' => 'Quizzes']);
+    $examComponent = GradingComponent::factory()->create(['grading_period_id' => $period->id, 'name' => 'Exams']);
     $zero = AssessmentActivity::factory()->create(['grading_component_id' => $component->id, 'name' => 'Zero quiz']);
     $missing = AssessmentActivity::factory()->create(['grading_component_id' => $component->id, 'name' => 'Missing quiz']);
     $absent = AssessmentActivity::factory()->create(['grading_component_id' => $component->id, 'name' => 'Absent score']);
+    $exam = AssessmentActivity::factory()->create(['grading_component_id' => $examComponent->id, 'name' => 'Midterm exam']);
     $enrollment = DB::table('class_record_students')->where('class_record_id', $record->id)->where('student_id', $student->id)->value('id');
     $otherEnrollment = DB::table('class_record_students')->where('class_record_id', $record->id)->where('student_id', $other->id)->value('id');
     StudentScore::factory()->create(['class_record_student_id' => $enrollment, 'assessment_activity_id' => $zero->id, 'value' => 0]);
     $missingScore = StudentScore::factory()->create(['class_record_student_id' => $enrollment, 'assessment_activity_id' => $missing->id, 'value' => null]);
+    StudentScore::factory()->create(['class_record_student_id' => $enrollment, 'assessment_activity_id' => $exam->id, 'value' => 15]);
     StudentScore::factory()->create(['class_record_student_id' => $otherEnrollment, 'assessment_activity_id' => $missing->id, 'value' => 17]);
     $otherRecord = ClassRecord::factory()->create();
     $otherRecord->students()->attach($other);
@@ -62,8 +65,12 @@ test('the portal shows only the students own scores and identifies zero and miss
     $this->post(route('login'), ['email' => $student->student_number, 'password' => $student->student_number]);
     $this->post(route('student.password.update'), ['password' => 'new-password', 'password_confirmation' => 'new-password']);
     $response = $this->get(route('student.scores'))->assertOk()
-        ->assertSee($record->subject->code)->assertSee('Zero quiz')->assertSee('Missing quiz')
+        ->assertSee($record->subject->code)->assertSee('Zero quiz')->assertSee('Missing quiz')->assertSee('Midterm exam')
         ->assertSee('>0</span>', false)->assertSee('>Missing</span>', false)->assertDontSee(' / 20')
+        ->assertSee('role="tablist" aria-label="Assessment components"', false)
+        ->assertSee('id="student-component-tab-'.$record->id.'-midterm-'.$component->id.'"', false)
+        ->assertSee('id="student-component-tab-'.$record->id.'-midterm-'.$examComponent->id.'"', false)
+        ->assertSee('id="student-component-panel-'.$record->id.'-midterm-'.$component->id.'"', false)
         ->assertSee('2 missing scores')->assertSeeInOrder(['Midterm', 'Final'])
         ->assertDontSee($other->student_number)->assertDontSee('PRIVATE-SUBJECT')->assertDontSee('17 / 20');
     $response->assertViewHas('classes', fn ($classes) => $classes->count() === 1
