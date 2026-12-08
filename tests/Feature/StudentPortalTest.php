@@ -63,7 +63,7 @@ test('the portal shows only the students own scores and identifies zero and miss
     $this->post(route('student.password.update'), ['password' => 'new-password', 'password_confirmation' => 'new-password']);
     $response = $this->get(route('student.scores'))->assertOk()
         ->assertSee($record->subject->code)->assertSee('Zero quiz')->assertSee('Missing quiz')
-        ->assertSee('0 / 20')->assertSee('Missing / 20')
+        ->assertSee('>0</span>', false)->assertSee('>Missing</span>', false)->assertDontSee(' / 20')
         ->assertSee('2 missing scores')->assertSeeInOrder(['Midterm', 'Final'])
         ->assertDontSee($other->student_number)->assertDontSee('PRIVATE-SUBJECT')->assertDontSee('17 / 20');
     $response->assertViewHas('classes', fn ($classes) => $classes->count() === 1

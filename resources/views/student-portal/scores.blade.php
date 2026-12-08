@@ -79,7 +79,7 @@
                                                         @php($value = $class['scores']->get($activity->id)?->value)
                                                         <li class="flex items-center justify-between gap-4 rounded-lg px-3 py-2.5 text-sm {{ $value === null ? 'bg-amber-50' : 'bg-slate-50' }}">
                                                             <span class="min-w-0 break-words text-slate-700">{{ $activity->name }}</span>
-                                                            <span class="shrink-0 font-semibold {{ $value === null ? 'text-amber-800' : 'text-slate-900' }}">{{ $value === null ? __('Missing') : $displayNumber($value) }} / {{ $displayNumber($activity->maximum) }}</span>
+                                                            <span class="shrink-0 font-semibold {{ $value === null ? 'text-amber-800' : 'text-slate-900' }}">{{ $value === null ? __('Missing') : $displayNumber($value) }}</span>
                                                         </li>
                                                     @endforeach
                                                 </ul>
