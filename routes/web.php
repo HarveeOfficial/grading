@@ -7,12 +7,26 @@ use App\Http\Controllers\GradingComponentController;
 use App\Http\Controllers\GradingTemplateController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StudentController;
+use App\Http\Controllers\StudentPortalController;
 use App\Http\Controllers\StudentScoreController;
 use App\Http\Controllers\TeacherController;
+use App\Http\Middleware\EnsureStudentSession;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
+});
+
+Route::prefix('student')->name('student.')->group(function () {
+    Route::redirect('login', '/login')->name('login');
+
+    Route::middleware(EnsureStudentSession::class)->group(function () {
+        Route::get('password', [StudentPortalController::class, 'password'])->name('password');
+        Route::post('password', [StudentPortalController::class, 'updatePassword'])->name('password.update');
+        Route::post('logout', [StudentPortalController::class, 'logout'])->name('logout');
+        Route::get('scores', [StudentPortalController::class, 'scores'])
+            ->middleware(EnsureStudentSession::class.':password')->name('scores');
+    });
 });
 
 Route::get('/dashboard', function () {

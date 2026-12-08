@@ -23,6 +23,8 @@
                 <nav class="flex items-center gap-3 text-sm font-medium">
                     @auth
                         <a href="{{ url('/dashboard') }}" class="rounded-lg bg-indigo-600 px-4 py-2 text-white shadow-sm hover:bg-indigo-500">{{ __('Dashboard') }}</a>
+                    @elseif (Auth::guard('student')->check())
+                        <a href="{{ route('student.scores') }}" class="rounded-lg bg-indigo-600 px-4 py-2 text-white shadow-sm hover:bg-indigo-500">{{ __('My scores') }}</a>
                     @else
                         <a href="{{ route('login') }}" class="rounded-lg px-4 py-2 text-slate-700 hover:bg-slate-200">{{ __('Log in') }}</a>
                         @if (Route::has('register'))
@@ -46,6 +48,8 @@
                     <div class="mt-8 flex flex-wrap gap-3">
                         @auth
                             <a href="{{ url('/dashboard') }}" class="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white shadow hover:bg-indigo-500">{{ __('Go to dashboard') }}</a>
+                        @elseif (Auth::guard('student')->check())
+                            <a href="{{ route('student.scores') }}" class="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white shadow hover:bg-indigo-500">{{ __('View my scores') }}</a>
                         @else
                             <a href="{{ route('login') }}" class="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white shadow hover:bg-indigo-500">{{ __('Log in') }}</a>
                             @if (Route::has('register'))

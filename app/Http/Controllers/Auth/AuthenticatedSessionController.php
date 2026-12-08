@@ -14,8 +14,12 @@ class AuthenticatedSessionController extends Controller
     /**
      * Display the login view.
      */
-    public function create(): View
+    public function create(): View|RedirectResponse
     {
+        if (Auth::guard('student')->check()) {
+            return redirect()->route('student.scores');
+        }
+
         return view('auth.login');
     }
 
@@ -24,9 +28,15 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        $guard = $request->authenticate();
 
         $request->session()->regenerate();
+
+        if ($guard === 'student') {
+            $student = Auth::guard('student')->user();
+
+            return redirect()->route($student->password === null ? 'student.password' : 'student.scores');
+        }
 
         return redirect()->intended(route('dashboard', absolute: false));
     }
