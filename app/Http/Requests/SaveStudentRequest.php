@@ -3,9 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Models\Student;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class SaveStudentRequest extends FormRequest
 {
@@ -27,6 +29,20 @@ class SaveStudentRequest extends FormRequest
         $rules = self::studentFields();
         $rules['student_number'][] = Rule::unique(Student::class, 'student_number')->ignore($this->route('student'));
         $rules['section_id'] = ['nullable', 'integer', Rule::exists('sections', 'id')];
+        if ($this->isMethod('put') || $this->isMethod('patch')) {
+            $rules['password'] = ['nullable', 'string', 'confirmed', Password::defaults(), function (string $attribute, mixed $value, Closure $fail): void {
+                if (! is_string($value)) {
+                    return;
+                }
+                $studentNumber = $this->input('student_number');
+                if (is_string($studentNumber) && hash_equals($studentNumber, $value)) {
+                    $fail('The new password must be different from the student number.');
+                }
+                if (strlen($value) > 72 || str_contains($value, "\0")) {
+                    $fail('The password must be at most 72 bytes and cannot contain null characters.');
+                }
+            }];
+        }
 
         return $rules;
     }

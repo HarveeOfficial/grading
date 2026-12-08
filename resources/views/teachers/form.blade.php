@@ -30,6 +30,9 @@
                         <x-input-label for="password" :value="$teacher->exists ? __('New password (leave blank to keep current password)') : __('Password')" />
                         <x-text-input id="password" name="password" type="password" class="mt-1 block w-full" :required="! $teacher->exists" autocomplete="new-password" />
                         <x-input-error :messages="$errors->get('password')" class="mt-2" />
+                        @if ($teacher->exists)
+                            <p class="mt-2 text-sm text-gray-600">{{ __('Changing the password signs out existing staff sessions.') }}</p>
+                        @endif
                     </div>
                     <div>
                         <x-input-label for="password_confirmation" :value="__('Confirm password')" />

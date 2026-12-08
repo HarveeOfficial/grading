@@ -3,6 +3,7 @@
 use App\Models\Section;
 use App\Models\Student;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 
 test('only administrators can manage students', function (?string $role) {
     $user = User::factory()->create(['role' => $role]);
@@ -98,4 +99,67 @@ test('administrators assign and filter students by their current section and der
     $this->actingAs($admin)->get(route('students.index', ['section_id' => $section->id]))->assertDontSee('SECTIONED');
     $this->actingAs($admin)->put(route('students.update', $student), [...$data, 'section_id' => 999999])->assertSessionHasErrors('section_id');
     expect($student->fresh()->section_id)->toBe($other->id);
+});
+
+test('administrators can change a student password while preserving first-login requirements', function () {
+    $admin = User::factory()->administrator()->create();
+    $student = Student::factory()->create(['student_number' => 'STUDENT-123']);
+    $data = ['student_number' => $student->student_number, 'first_name' => $student->first_name, 'last_name' => $student->last_name];
+
+    $this->actingAs($admin)->get(route('students.edit', $student))->assertSee('Change student password');
+    $this->put(route('students.update', $student), [...$data, 'password' => 'temporary-pass', 'password_confirmation' => 'temporary-pass'])
+        ->assertSessionHasNoErrors()->assertRedirect(route('students.index'));
+    expect(Hash::check('temporary-pass', $student->fresh()->password))->toBeTrue()
+        ->and($student->fresh()->must_change_password)->toBeTrue();
+
+    $this->post(route('logout'));
+    $this->post(route('login'), ['email' => $student->student_number, 'password' => $student->student_number])->assertSessionHasErrors('email');
+    $this->post(route('login'), ['email' => $student->student_number, 'password' => 'temporary-pass'])->assertRedirect(route('student.password'));
+    $this->get(route('student.scores'))->assertRedirect(route('student.password'));
+    $this->post(route('student.password.update'), ['password' => 'student-new-pass', 'password_confirmation' => 'student-new-pass'])
+        ->assertRedirect(route('student.scores'));
+
+    $this->actingAs($admin)->put(route('students.update', $student), [...$data, 'password' => 'another-pass', 'password_confirmation' => 'another-pass'])
+        ->assertSessionHasNoErrors();
+    expect($student->fresh()->must_change_password)->toBeFalse();
+    $this->get(route('student.scores'))->assertRedirect(route('login'));
+    $this->post(route('logout'));
+    $this->post(route('login'), ['email' => $student->student_number, 'password' => 'another-pass'])->assertRedirect(route('student.scores'));
+});
+
+test('student password changes require administrator access and valid confirmation', function () {
+    $student = Student::factory()->create(['student_number' => 'STUDENT-456']);
+    $data = ['student_number' => $student->student_number, 'first_name' => $student->first_name, 'last_name' => $student->last_name];
+    $this->put(route('students.update', $student), [...$data, 'password' => 'new-password', 'password_confirmation' => 'new-password'])
+        ->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->teacher()->create())
+        ->put(route('students.update', $student), [...$data, 'password' => 'new-password', 'password_confirmation' => 'new-password'])
+        ->assertForbidden();
+
+    $this->actingAs(User::factory()->administrator()->create());
+    foreach ([
+        ['password' => 'short', 'password_confirmation' => 'short'],
+        ['password' => 'new-password', 'password_confirmation' => 'different'],
+        ['password' => $student->student_number, 'password_confirmation' => $student->student_number],
+        ['password' => str_repeat('a', 73), 'password_confirmation' => str_repeat('a', 73)],
+        ['password' => "password\0", 'password_confirmation' => "password\0"],
+    ] as $password) {
+        $this->put(route('students.update', $student), [...$data, ...$password])->assertSessionHasErrors('password');
+    }
+    expect($student->fresh()->password)->toBeNull();
+    $this->put(route('students.update', $student), $data)->assertSessionHasNoErrors();
+    expect($student->fresh()->password)->toBeNull();
+});
+
+test('first-login state is retained when migrating existing student accounts', function () {
+    $migration = require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_12_08_112627_add_must_change_password_to_students_table.php');
+    $migration->down();
+    $new = Student::factory()->create();
+    $existing = Student::factory()->create();
+    $existing->password = Hash::make('existing-password');
+    $existing->save();
+    $migration->up();
+
+    expect($new->fresh()->must_change_password)->toBeTrue()
+        ->and($existing->fresh()->must_change_password)->toBeFalse();
 });

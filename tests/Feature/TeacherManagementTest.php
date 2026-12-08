@@ -112,3 +112,22 @@ test('administrators can open teacher creation and editing forms', function () {
     $this->actingAs($administrator)->get(route('teachers.create'))->assertOk();
     $this->actingAs($administrator)->get(route('teachers.edit', $teacher))->assertOk()->assertSee($teacher->name);
 });
+
+test('administrator password changes invalidate staff sessions', function () {
+    $administrator = User::factory()->administrator()->create();
+    $teacher = User::factory()->teacher()->create();
+    $oldSessionHash = auth()->guard('web')->hashPasswordForCookie($teacher->password);
+
+    $this->actingAs($administrator)->get(route('teachers.edit', $teacher))->assertSee('New password');
+    $this->put(route('teachers.update', $teacher), [
+        'name' => $teacher->name,
+        'email' => $teacher->email,
+        'password' => 'replacement-password',
+        'password_confirmation' => 'replacement-password',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('teachers.index'));
+    expect(Hash::check('replacement-password', $teacher->fresh()->password))->toBeTrue()
+        ->and(Hash::check('password', $teacher->fresh()->password))->toBeFalse();
+
+    $this->actingAs($teacher->fresh())->withSession(['password_hash_web' => $oldSessionHash])
+        ->get(route('dashboard'))->assertRedirect(route('login'));
+});

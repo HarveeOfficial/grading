@@ -27,4 +27,9 @@ class Student extends Authenticatable
     {
         return $this->belongsToMany(ClassRecord::class, 'class_record_students')->withPivot('id')->withTimestamps();
     }
+
+    protected function casts(): array
+    {
+        return ['must_change_password' => 'boolean'];
+    }
 }

@@ -18,7 +18,7 @@ class StudentPortalController extends Controller
 {
     public function password(Request $request): View|RedirectResponse
     {
-        if (Auth::guard('student')->user()->password !== null) {
+        if (! Auth::guard('student')->user()->must_change_password) {
             return redirect()->route('student.scores');
         }
 
@@ -42,10 +42,16 @@ class StudentPortalController extends Controller
             }],
         ]);
 
-        $passwordHash = DB::transaction(function () use ($student, $data): string {
+        $passwordHash = DB::transaction(function () use ($student, $data, $request): string {
             $locked = Student::query()->lockForUpdate()->findOrFail($student->id);
-            abort_if($locked->password !== null, 409, 'Your password has already been changed. Please log in again.');
+            abort_unless(
+                hash_equals(hash('sha256', $locked->password ?? ''), (string) $request->session()->get('student_password_hash', '')),
+                409,
+                'Your password has changed. Please log in again.',
+            );
+            abort_unless($locked->must_change_password, 409, 'Your password has already been changed. Please log in again.');
             $locked->password = Hash::make($data['password']);
+            $locked->must_change_password = false;
             $locked->save();
 
             return $locked->password;

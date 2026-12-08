@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -34,6 +35,11 @@ class SaveTeacherRequest extends FormRequest
             'password' => [
                 $this->isMethod('post') ? 'required' : 'nullable',
                 'string', 'confirmed', Password::defaults(),
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (is_string($value) && (strlen($value) > 72 || str_contains($value, "\0"))) {
+                        $fail('The password must be at most 72 bytes and cannot contain null characters.');
+                    }
+                },
             ],
         ];
     }

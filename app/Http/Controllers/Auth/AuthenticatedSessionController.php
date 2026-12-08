@@ -35,7 +35,7 @@ class AuthenticatedSessionController extends Controller
         if ($guard === 'student') {
             $student = Auth::guard('student')->user();
 
-            return redirect()->route($student->password === null ? 'student.password' : 'student.scores');
+            return redirect()->route($student->must_change_password ? 'student.password' : 'student.scores');
         }
 
         return redirect()->intended(route('dashboard', absolute: false));

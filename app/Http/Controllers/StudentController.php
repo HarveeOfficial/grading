@@ -10,6 +10,7 @@ use App\StudentImporter;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -94,6 +95,12 @@ class StudentController extends Controller
 
     private function save(Student $student, array $data): void
     {
+        $password = $data['password'] ?? null;
+        unset($data['password']);
+        if ($password !== null) {
+            $student->password = Hash::make($password);
+        }
+
         try {
             $student->fill($data)->save();
         } catch (UniqueConstraintViolationException $exception) {

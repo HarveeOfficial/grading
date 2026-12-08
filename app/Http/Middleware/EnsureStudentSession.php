@@ -29,7 +29,7 @@ class EnsureStudentSession
 
         $guard->setUser($student);
 
-        if ($requirePassword === 'password' && $student->password === null) {
+        if ($requirePassword === 'password' && $student->must_change_password) {
             return redirect()->route('student.password');
         }
 
