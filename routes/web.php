@@ -45,7 +45,7 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
     Route::post('class-records/{classRecord}/students', [ClassRecordController::class, 'enroll'])->name('class-records.students.store');
     Route::post('class-records/{classRecord}/students/section', [ClassRecordController::class, 'enrollSection'])->name('class-records.students.section');
     Route::delete('class-records/{classRecord}/students/{student}', [ClassRecordController::class, 'removeStudent'])->withTrashed()->name('class-records.students.destroy');
-    Route::get('class-records/{classRecord}/scores', [StudentScoreController::class, 'index'])->middleware('can:view,classRecord')->name('scores.index');
+    Route::get('class-records/{classRecord}/scores', [StudentScoreController::class, 'redirectLegacyEntry'])->middleware('can:view,classRecord')->name('scores.index');
     Route::get('class-records/{classRecord}/scores/excel', [StudentScoreController::class, 'excel'])->middleware('can:view,classRecord')->name('scores.excel');
     Route::get('class-records/{classRecord}/scores/summary', [StudentScoreController::class, 'summary'])->middleware('can:view,classRecord')->name('scores.summary');
     Route::get('class-records/{classRecord}/scores/summary/export', [StudentScoreController::class, 'exportSummary'])->middleware('can:view,classRecord')->name('scores.summary.export');

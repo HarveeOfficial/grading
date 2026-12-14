@@ -49,6 +49,27 @@ test('teachers only see and modify their own class records while administrators 
     $this->assertDatabaseHas('class_record_students', ['class_record_id' => $record->id, 'student_id' => $student->id]);
 });
 
+test('class records display enrolled student counts including archived students', function () {
+    $teacher = User::factory()->teacher()->create();
+    $record = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);
+    $emptyRecord = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);
+    $activeStudent = Student::factory()->create();
+    $archivedStudent = Student::factory()->create();
+    $record->students()->attach([$activeStudent->id, $archivedStudent->id]);
+    $archivedStudent->delete();
+
+    $this->actingAs($teacher)->get(route('class-records.index'))
+        ->assertOk()
+        ->assertViewHas('records', function ($records) use ($record, $emptyRecord) {
+            $recordsById = $records->getCollection()->keyBy('id');
+
+            return $recordsById[$record->id]->students_count === 2
+                && $recordsById[$emptyRecord->id]->students_count === 0;
+        })
+        ->assertSee('text-slate-700">2</span>', false)
+        ->assertSee('text-slate-700">0</span>', false);
+});
+
 test('class record student search matches names and student numbers within that class', function () {
     $record = ClassRecord::factory()->create();
     $matchingStudent = Student::factory()->create([

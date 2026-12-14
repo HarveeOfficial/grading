@@ -132,9 +132,9 @@ test('moving an activity keeps scores and history and recalculates both componen
     expect($activity->fresh()->grading_component_id)->toBe($destination->id);
     $this->assertDatabaseHas('student_scores', ['id' => $savedScore->id, 'assessment_activity_id' => $activity->id, 'value' => 5]);
     $this->assertDatabaseHas('score_changes', ['id' => $changeId, 'student_score_id' => $savedScore->id]);
-    $this->actingAs($record->teacher)->get(route('scores.index', [$record, 'student' => $student->id]))
-        ->assertOk()->assertViewHas('grade', fn ($grade) => $grade['periods']['midterm']['components'][$component->id]['raw'] == 8
-            && $grade['periods']['midterm']['components'][$destination->id]['raw'] == 9);
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))
+        ->assertOk()->assertViewHas('gradesByStudent', fn ($grades) => $grades[$student->id]['periods']['midterm']['components'][$component->id]['raw'] == 8
+            && $grades[$student->id]['periods']['midterm']['components'][$destination->id]['raw'] == 9);
     $this->actingAs($record->teacher)->get(route('scores.history', $record))
         ->assertOk()->assertSee('Moved quiz')->assertSee('Projects');
 });

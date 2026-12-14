@@ -37,32 +37,34 @@ test('excel score sheet provides a separate save notification with score context
         ->assertDontSee('class="score-status', false);
 });
 
-test('both score sheets provide visibility controls for each activity', function () {
+test('excel score sheet provides visibility controls for each activity', function () {
     extract(scoreFixture());
     $other = AssessmentActivity::factory()->create(['grading_component_id' => $midComponent->id, 'name' => 'Quiz 2']);
 
-    foreach (['scores.index', 'scores.excel'] as $route) {
-        $response = $this->actingAs($record->teacher)->get(route($route, $record))
-            ->assertOk()
-            ->assertSee('Show or hide activities');
+    $response = $this->actingAs($record->teacher)->get(route('scores.excel', $record))
+        ->assertOk()
+        ->assertSee('Show or hide activities');
 
-        foreach ([$midActivity, $other, $finalActivity] as $activity) {
-            $response->assertSee('data-activity-id="'.$activity->id.'"', false)
-                ->assertSee('hiddenActivities['.$activity->id.']', false);
-        }
+    foreach ([$midActivity, $other, $finalActivity] as $activity) {
+        $response->assertSee('data-activity-id="'.$activity->id.'"', false)
+            ->assertSee('hiddenActivities['.$activity->id.']', false);
     }
 });
 
-test('individual score entry has a searchable student selector', function () {
+test('legacy individual score URL redirects to the Excel score sheet', function () {
     extract(scoreFixture());
-    $other = Student::factory()->create(['section_id' => $record->section_id, 'student_number' => 'STUDENT-02']);
-    $record->students()->attach($other);
 
     $this->actingAs($record->teacher)->get(route('scores.index', $record))
+        ->assertRedirect(route('scores.excel', $record));
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))
         ->assertOk()
-        ->assertSee('data-student-search', false)
-        ->assertSee($student->student_number)
-        ->assertSee($other->student_number);
+        ->assertDontSee('Individual score entry');
+    $this->actingAs($record->teacher)->get(route('class-records.show', $record))
+        ->assertOk()
+        ->assertSee(route('scores.excel', $record))
+        ->assertDontSee('Individual score entry');
+    $this->actingAs(User::factory()->teacher()->create())->get(route('scores.index', $record))
+        ->assertNotFound();
 });
 
 test('excel score sheet searches enrolled students by name and number', function () {
@@ -111,6 +113,98 @@ test('excel score sheet restores saved scores in the correct student and activit
     }
 });
 
+test('score entry inputs use tenth-point steps without changing saved score precision', function () {
+    extract(scoreFixture());
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5.123456'])
+        ->assertOk();
+
+    $html = $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertOk()->getContent();
+    $matched = preg_match('/<input\b[^>]*name="score"[^>]*data-saved="5\.123456"[^>]*>/', $html, $input);
+    expect($matched)->toBe(1)
+        ->and($input[0])->toContain('step="0.1"')
+        ->toContain('value="5.123456"');
+
+    expect(StudentScore::firstOrFail()->value)->toBe('5.123456');
+});
+
+test('excel score sheet rounds displayed values without changing stored scores', function () {
+    extract(scoreFixture());
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5.123456'])
+        ->assertOk()
+        ->assertJsonPath('grades.periods.midterm.grade', 57.685184);
+
+    foreach ([$record->teacher, User::factory()->administrator()->create()] as $user) {
+        $html = $this->actingAs($user)->get(route('scores.excel', $record))->assertOk()->getContent();
+        $matched = preg_match('/<tr data-grade-student="'.$student->id.'" data-grade-period="midterm">(.*?)<\/tr>/s', $html, $row);
+        expect($matched)->toBe(1)
+            ->and($row[1])->toContain('>5.1</')
+            ->toContain('>15.4</td>')
+            ->toContain('data-result="period-grade">57.7</span>');
+        if ($user->isTeacher()) {
+            expect($row[1])->toContain('data-saved="5.123456"')
+                ->toContain('value="5.123456"');
+        }
+    }
+
+    expect(StudentScore::firstOrFail()->value)->toBe('5.123456');
+});
+
+test('excel score sheet shows all period components and the calculated grade in each student row', function () {
+    extract(scoreFixture());
+    $component = GradingComponent::factory()->create(['grading_period_id' => $midterm->id, 'name' => 'Projects', 'weight' => 20]);
+    $activity = AssessmentActivity::factory()->create(['grading_component_id' => $component->id, 'name' => 'Project 1', 'maximum' => 10]);
+
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])->assertOk();
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $activity]), ['score' => '4'])->assertOk();
+
+    $html = $this->actingAs($record->teacher)->get(route('scores.excel', $record))
+        ->assertOk()
+        ->assertSee('Profile details')
+        ->assertSee('Project 1')
+        ->assertSee($record->section->label())
+        ->getContent();
+
+    $matched = preg_match('/<tr data-grade-student="'.$student->id.'" data-grade-period="midterm">(.*?)<\/tr>/s', $html, $row);
+    expect($matched)->toBe(1)
+        ->and($row[1])->toContain(
+            'data-cell-key="'.$student->id.'-'.$midActivity->id.'"',
+            'data-cell-key="'.$student->id.'-'.$activity->id.'"',
+            'data-component-id="'.$midComponent->id.'" data-result="weighted"',
+            'data-component-id="'.$component->id.'" data-result="weighted"',
+            'data-result="period-grade">61.5</span>',
+        );
+});
+
+test('excel score sheet supports full and tab views while retaining the selected component', function () {
+    extract(scoreFixture());
+    $component = GradingComponent::factory()->create(['grading_period_id' => $midterm->id, 'name' => 'Projects']);
+    $activity = AssessmentActivity::factory()->create(['grading_component_id' => $component->id]);
+
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))
+        ->assertOk()
+        ->assertSee("viewMode: 'tabs'", false)
+        ->assertSee('Full view')
+        ->assertSee('Tab view');
+
+    $this->actingAs($record->teacher)->get(route('scores.excel', [
+        'classRecord' => $record, 'view' => 'full',
+    ]))->assertOk()
+        ->assertSee("viewMode: 'full'", false)
+        ->assertSee("@click=\"activeComponents['midterm'] = ".$component->id."; viewMode = 'tabs'\"", false);
+
+    $this->actingAs($record->teacher)->get(route('scores.excel', [
+        'classRecord' => $record, 'view' => 'tabs', 'component' => $component->id,
+    ]))->assertOk()
+        ->assertSee("viewMode: 'tabs'", false)
+        ->assertSee('\u0022midterm\u0022:'.$component->id, false)
+        ->assertSee("componentVisible('midterm', ".$component->id.')', false)
+        ->assertSee('data-cell-key="'.$student->id.'-'.$activity->id.'"', false);
+
+    $this->actingAs($record->teacher)->get(route('scores.excel', ['classRecord' => $record, 'view' => 'invalid']))
+        ->assertOk()
+        ->assertSee("viewMode: 'tabs'", false);
+});
+
 test('excel score sheet keeps the selected component visible after adding an activity or validation failure', function () {
     extract(scoreFixture());
     $sheet = route('scores.excel', $record);
@@ -142,7 +236,7 @@ test('activities are added from the score sheet for every enrolled student', fun
     extract(scoreFixture());
     $otherStudent = Student::factory()->create(['last_name' => 'Zulu']);
     $record->students()->attach($otherStudent);
-    $sheet = route('scores.index', ['classRecord' => $record, 'student' => $student->id]);
+    $sheet = route('scores.excel', $record);
     $add = route('scores.activities.store', [$record, $midterm, $midComponent]);
 
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])
@@ -160,7 +254,7 @@ test('activities are added from the score sheet for every enrolled student', fun
         ->assertJsonPath('grades.periods.midterm.missing', true);
     $this->assertDatabaseMissing('student_scores', ['assessment_activity_id' => $activity->id]);
     $this->actingAs($record->teacher)->get($sheet)->assertSee('Quiz 2')->assertSee('Missing score(s).');
-    $this->actingAs($record->teacher)->get(route('scores.index', ['classRecord' => $record, 'student' => $otherStudent->id]))->assertSee('Quiz 2');
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertSee('Quiz 2');
     $this->actingAs($record->teacher)->post($add, ['name' => 'Activity', 'maximum' => '10'])->assertSessionHasNoErrors();
     $this->assertDatabaseHas('assessment_activities', ['grading_component_id' => $midComponent->id, 'name' => 'Activity']);
 });
@@ -169,7 +263,7 @@ test('activity creation enforces authorization scope and positive precise maxima
     extract(scoreFixture());
     $record->students()->detach($student);
     $add = route('scores.activities.store', [$record, $midterm, $midComponent]);
-    $this->actingAs($record->teacher)->get(route('scores.index', $record))->assertOk()->assertSee('+ Add activity');
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertOk()->assertSee('+ Add activity');
     foreach (['0', '-1', '1.1234567', '10000000000', 'invalid'] as $maximum) {
         $this->actingAs($record->teacher)->post($add, ['name' => 'Quiz', 'maximum' => $maximum])->assertSessionHasErrors('maximum');
     }
@@ -193,7 +287,7 @@ test('activity names are required and validated when adding from the score sheet
     $this->assertDatabaseHas('assessment_activities', ['grading_component_id' => $midComponent->id, 'name' => 'Quiz 1']);
 });
 
-test('the score sheet displays only the selected enrolled student and preserves archived enrollments', function () {
+test('excel score sheet displays enrolled and archived students together', function () {
     extract(scoreFixture());
     $student->update(['last_name' => 'Alpha']);
     $second = Student::factory()->create(['last_name' => 'Zulu']);
@@ -201,17 +295,17 @@ test('the score sheet displays only the selected enrolled student and preserves 
     $second->delete();
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '3'])->assertOk();
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $second, $midActivity]), ['score' => '7'])->assertOk();
-    $this->actingAs($record->teacher)->get(route('scores.index', $record))->assertSee('value="3.000000"', false)->assertDontSee('value="7.000000"', false);
-    $this->actingAs($record->teacher)->get(route('scores.index', ['classRecord' => $record, 'student' => $second->id]))
-        ->assertOk()->assertSee('Archived')->assertSee('value="7.000000"', false)->assertDontSee('value="3.000000"', false);
-    $outsider = Student::factory()->create();
-    $this->actingAs($record->teacher)->get(route('scores.index', ['classRecord' => $record, 'student' => $outsider->id]))->assertNotFound();
-    $this->actingAs($record->teacher)->get(route('scores.index', ['classRecord' => $record, 'student' => 'invalid']))->assertSessionHasErrors('student');
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))
+        ->assertOk()
+        ->assertSee('Alpha, '.$student->first_name)
+        ->assertSee('Zulu, '.$second->first_name.' (Archived)')
+        ->assertSee('value="3.000000"', false)
+        ->assertSee('value="7.000000"', false);
 });
 
 test('scores are saved by activity and grades are calculated from both periods', function () {
     extract(scoreFixture());
-    $this->actingAs($record->teacher)->get(route('scores.index', $record))
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))
         ->assertOk()->assertSee('STUDENT-01')->assertSee('Quiz 1')->assertSee('Final exam')->assertSee('Missing score(s).');
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])
         ->assertOk()->assertJsonPath('grades.periods.midterm.grade', 57.5)
@@ -226,7 +320,9 @@ test('scores are saved by activity and grades are calculated from both periods',
         ->assertJsonPath('grades.overall.grade', 59.75)->assertJsonPath('grades.overall.remark', 'Failed');
     $this->assertDatabaseCount('student_scores', 2);
     $this->assertDatabaseCount('score_changes', 2);
-    $this->actingAs($record->teacher)->get(route('scores.index', $record))->assertOk()->assertSee('57.5')->assertSee('59.75')->assertSee('Failed');
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))
+        ->assertOk()->assertSee('data-result="period-grade">57.5</span>', false)->assertSee('data-result="period-grade">62.0</span>', false);
+    $this->actingAs($record->teacher)->get(route('scores.summary', $record))->assertSee('59.75')->assertSee('Failed');
 });
 
 test('the class grading base applies to both period grades and their overall average', function () {
@@ -240,7 +336,7 @@ test('the class grading base applies to both period grades and their overall ave
         ->assertJsonPath('grades.periods.midterm.grade', 67.5)
         ->assertJsonPath('grades.periods.final.grade', 72)
         ->assertJsonPath('grades.overall.grade', 69.75);
-    $this->actingAs($record->teacher)->get(route('scores.index', $record))->assertSee('67.5')->assertSee('72');
+    $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertSee('67.5')->assertSee('72');
     $this->actingAs($record->teacher)->get(route('scores.summary', $record))->assertOk()->assertSee('67.5')->assertSee('72')->assertSee('69.75');
     $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertOk()->assertDontSee('data-student-summary', false);
 });
@@ -331,8 +427,8 @@ test('zero blank and edits are distinct and each real change is audited', functi
         ->and($changes[2]->user_id)->toBe($teacher->id);
     $this->actingAs($teacher)->get(route('scores.history', $record))
         ->assertOk()->assertSee('STUDENT-01')->assertSee('Quiz 1')->assertSee('5.125001')->assertSee($teacher->name);
-    $this->actingAs($teacher)->get(route('scores.index', $record))
-        ->assertOk()->assertSee('Missing score(s). Blank scores count as zero.');
+    $this->actingAs($teacher)->get(route('scores.excel', $record))
+        ->assertOk()->assertSee('Missing score(s).');
     $this->actingAs($teacher)->get(route('scores.excel', $record))
         ->assertOk()->assertSee('Missing score(s).');
     $this->actingAs($teacher)->get(route('scores.summary', $record))
@@ -371,10 +467,10 @@ test('only owners can edit scores and only enrolled students and matching activi
     $outsider = Student::factory()->create();
     $foreignActivity = AssessmentActivity::factory()->create();
     $url = route('scores.store', [$record, $student, $midActivity]);
-    $this->actingAs($other)->get(route('scores.index', $record))->assertNotFound();
+    $this->actingAs($other)->get(route('scores.excel', $record))->assertNotFound();
     $this->actingAs($other)->get(route('scores.history', $record))->assertNotFound();
     $this->actingAs($other)->postJson($url, ['score' => '5'])->assertNotFound();
-    $this->actingAs($admin)->get(route('scores.index', $record))->assertOk()->assertSee('STUDENT-01')->assertDontSee('name="score"', false);
+    $this->actingAs($admin)->get(route('scores.excel', $record))->assertOk()->assertSee('STUDENT-01')->assertDontSee('name="score"', false);
     $this->actingAs($admin)->postJson($url, ['score' => '5'])->assertNotFound();
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $outsider, $midActivity]), ['score' => '5'])->assertNotFound();
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $foreignActivity]), ['score' => '5'])->assertNotFound();
@@ -429,9 +525,9 @@ test('configuration changes are reflected in grades and unconfigured periods are
     $this->actingAs($teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])->assertOk();
     $this->actingAs($teacher)->put(route('grading.components.update', [$record, $midterm, $midComponent]), ['name' => 'Quizzes', 'weight' => '40'])
         ->assertSessionHasNoErrors();
-    $this->actingAs($teacher)->get(route('scores.index', $record))->assertSee('60');
+    $this->actingAs($teacher)->get(route('scores.excel', $record))->assertSee('60');
     $this->actingAs($teacher)->delete(route('grading.activities.destroy', [$record, $final, $finalComponent, $finalActivity]))->assertSessionHasNoErrors();
-    $this->actingAs($teacher)->get(route('scores.index', $record))->assertSee('Not configured');
+    $this->actingAs($teacher)->get(route('scores.excel', $record))->assertSee('Not configured');
 });
 
 test('configured component results remain available when another component is unconfigured', function () {

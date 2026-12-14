@@ -12,7 +12,7 @@
             <div class="space-y-3 bg-white p-6 shadow-sm sm:rounded-lg">
                 <a href="{{ route('class-records.show', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Back to class record') }}</a>
                 <p class="text-sm text-gray-700">{{ __('This configuration belongs only to this class. Changes affect calculated grades.') }}</p>
-                <a href="{{ route('scores.index', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Open score sheet') }}</a>
+                <a href="{{ route('scores.excel', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Open score sheet') }}</a>
                 @unless ($classRecord->gradingTemplate)
                     @can('update', $classRecord)
                         <form method="POST" action="{{ route('grading.store', $classRecord) }}">

@@ -22,25 +22,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StudentScoreController extends Controller
 {
-    public function index(Request $request, ClassRecord $classRecord, Gradebook $gradebook): View
+    public function redirectLegacyEntry(ClassRecord $classRecord): RedirectResponse
     {
-        $selection = $request->validate(['student' => ['nullable', 'integer', 'min:1']])['student'] ?? null;
-        $classRecord->load(['subject', 'gradingTemplate']);
-        $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
-        $selectedIndex = $selection === null ? 0 : $students->search(fn ($student) => $student->id === (int) $selection);
-        if ($selection !== null && $selectedIndex === false) {
-            abort(404);
-        }
-        $student = $students->get($selectedIndex);
-        $scores = $student === null
-            ? collect()
-            : StudentScore::query()->where('class_record_student_id', $student->pivot->id)->get();
-        $grade = $student === null ? null : $gradebook->calculate($periods, $scores, (float) ($classRecord->gradingTemplate?->base_grade ?? 50));
-        $previousStudent = $student === null ? null : $students->get($selectedIndex - 1);
-        $nextStudent = $student === null ? null : $students->get($selectedIndex + 1);
-
-        return view('scores.index', compact('classRecord', 'periods', 'students', 'student', 'scores', 'grade', 'previousStudent', 'nextStudent'));
+        return redirect()->route('scores.excel', $classRecord);
     }
 
     public function summary(ClassRecord $classRecord, Gradebook $gradebook): View
@@ -158,7 +142,7 @@ class StudentScoreController extends Controller
     public function excel(Request $request, ClassRecord $classRecord, Gradebook $gradebook): View
     {
         $search = $request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? '';
-        $classRecord->load(['subject', 'gradingTemplate']);
+        $classRecord->load(['subject', 'section.course', 'section.yearLevel', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
         $students = $classRecord->students()
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query

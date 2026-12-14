@@ -6,6 +6,183 @@
     body {
         @apply bg-slate-50 text-slate-800;
     }
+
+    .gradebook-table {
+        width: max-content;
+        min-width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        font-variant-numeric: tabular-nums;
+    }
+
+    main .gradebook-table thead {
+        color: #1e293b;
+        font-size: 0.75rem;
+        letter-spacing: normal;
+        text-transform: none;
+    }
+
+    .gradebook-table th,
+    .gradebook-table td {
+        border-right: 1px solid #cbd5e1;
+        border-bottom: 1px solid #cbd5e1;
+    }
+
+    .gradebook-table thead th {
+        padding: 0.55rem 0.65rem;
+        text-align: center;
+        font-weight: 700;
+    }
+
+    .gradebook-table th:last-child,
+    .gradebook-table td:last-child {
+        border-right: 0;
+    }
+
+    .gradebook-table tbody tr:last-child > * {
+        border-bottom: 0;
+    }
+
+    .gradebook-table .gradebook-profile {
+        background: #f1f5f9;
+    }
+
+    .gradebook-table .gradebook-group {
+        min-width: 12rem;
+        font-size: 0.8rem;
+    }
+
+    .gradebook-table .gradebook-color-0 {
+        background: #fef3c7;
+    }
+
+    .gradebook-table .gradebook-color-1 {
+        background: #dcfce7;
+    }
+
+    .gradebook-table .gradebook-color-2 {
+        background: #dbeafe;
+    }
+
+    .gradebook-table .gradebook-color-3 {
+        background: #fce7f3;
+    }
+
+    .gradebook-table .gradebook-final {
+        min-width: 7rem;
+        background: #e0e7ff;
+        color: #312e81;
+        font-weight: 700;
+    }
+
+    .gradebook-table small {
+        display: block;
+        margin-top: 0.2rem;
+        color: #475569;
+        font-size: 0.65rem;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+
+    .gradebook-table .gradebook-activity {
+        min-width: 6rem;
+        max-width: 12rem;
+    }
+
+    .gradebook-table .gradebook-activity span {
+        display: block;
+        overflow-wrap: anywhere;
+    }
+
+    .gradebook-table .gradebook-student {
+        min-width: 13rem;
+        padding: 0.6rem 0.75rem;
+        text-align: left;
+    }
+
+    .gradebook-table .gradebook-number,
+    .gradebook-table .gradebook-id,
+    .gradebook-table .gradebook-value,
+    .gradebook-table .gradebook-status {
+        padding: 0.5rem 0.65rem;
+    }
+
+    .gradebook-table .gradebook-number,
+    .gradebook-table .gradebook-value {
+        text-align: center;
+    }
+
+    .gradebook-table .gradebook-id,
+    .gradebook-table .gradebook-section {
+        white-space: nowrap;
+    }
+
+    .gradebook-table .gradebook-total {
+        min-width: 4.5rem;
+        font-weight: 600;
+    }
+
+    .gradebook-table .gradebook-status,
+    .gradebook-period-status {
+        color: #92400e;
+        font-size: 0.7rem;
+    }
+
+    .gradebook-period-status:not(:empty) {
+        display: block;
+        margin-top: 0.25rem;
+        font-weight: 400;
+    }
+
+    .gradebook-table .gradebook-input-cell {
+        min-width: 6rem;
+        padding: 0.25rem;
+    }
+
+    main .gradebook-table input.gradebook-input {
+        width: 100%;
+        min-width: 5rem;
+        border: 1px solid transparent;
+        border-radius: 0.25rem;
+        padding: 0.4rem;
+        text-align: center;
+        font-size: 0.8rem;
+        box-shadow: none;
+    }
+
+    main .gradebook-table input.gradebook-input:focus {
+        border-color: #4f46e5;
+        outline: 2px solid #c7d2fe;
+    }
+
+    .gradebook-score-display {
+        display: none;
+    }
+
+    .gradebook-score-enhanced {
+        position: relative;
+    }
+
+    .gradebook-score-enhanced .gradebook-score-display {
+        display: block;
+        min-width: 5rem;
+        border: 1px solid transparent;
+        border-radius: 0.25rem;
+        padding: 0.4rem;
+        text-align: center;
+        font-size: 0.8rem;
+    }
+
+    .gradebook-score-enhanced .gradebook-input {
+        position: absolute;
+        inset: 0;
+        height: 100%;
+        opacity: 0;
+    }
+
+    .gradebook-score-enhanced:focus-within .gradebook-input {
+        opacity: 1;
+    }
 }
 
 @layer components {
@@ -16,7 +193,7 @@
 
     /* Tables */
     main table thead {
-        @apply bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500;
+        @apply bg-slate-50 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500;
     }
 
     main table tbody tr:hover {
@@ -35,7 +212,7 @@
     main input[type='search'],
     main select,
     main textarea {
-        @apply rounded-lg border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500;
+        @apply rounded-lg border-slate-300 shadow-sm transition focus:border-indigo-500 focus:ring-indigo-500;
     }
 
     /* Legacy dark buttons use the brand colour */
@@ -44,8 +221,12 @@
         @apply rounded-lg bg-indigo-600 shadow-sm hover:bg-indigo-500;
     }
 
-    main a.text-indigo-700.underline,
-    main a.text-gray-600.underline {
-        @apply decoration-indigo-300 underline-offset-2 hover:text-indigo-500;
+    main a.underline {
+        text-decoration-color: #a5b4fc;
+        text-underline-offset: 2px;
+    }
+
+    main a.underline:hover {
+        color: #6366f1;
     }
 }

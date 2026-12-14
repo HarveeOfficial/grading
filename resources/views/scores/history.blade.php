@@ -3,7 +3,7 @@
     <div class="py-12">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div class="overflow-x-auto bg-white p-6 shadow-sm sm:rounded-lg">
-                <a href="{{ route('scores.index', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Back to score sheet') }}</a>
+                <a href="{{ route('scores.excel', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Back to score sheet') }}</a>
                 <table class="mt-4 w-full text-left text-sm">
                     <thead class="border-b text-gray-600"><tr>
                         <th class="px-3 py-3">{{ __('Time') }}</th>

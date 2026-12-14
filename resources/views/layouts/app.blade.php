@@ -18,17 +18,15 @@
         <div class="min-h-screen bg-slate-50">
             @include('layouts.navigation')
 
-            <!-- Page Heading -->
             @isset($header)
-                <header class="border-b border-slate-200 bg-white">
-                    <div class="max-w-7xl mx-auto py-5 px-4 sm:px-6 lg:px-8">
+                <header class="border-b border-slate-200/80 bg-white">
+                    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
                         {{ $header }}
                     </div>
                 </header>
             @endisset
 
-            <!-- Page Content -->
-            <main>
+            <main class="min-h-[calc(100vh-4.5rem)]">
                 {{ $slot }}
             </main>
         </div>

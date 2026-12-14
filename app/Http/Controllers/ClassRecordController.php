@@ -33,7 +33,6 @@ class ClassRecordController extends Controller
         $search = $filters['search'] ?? null;
         $records = ClassRecord::query()
             ->with(['teacher', 'academicYear', 'semester', 'subject', 'section.course', 'section.yearLevel'])
-            ->withCount('students')
             ->when(! $request->user()->isAdministrator(), fn ($query) => $query->where('teacher_id', $request->user()->id))
             ->when($search !== null && $search !== '', fn ($query) => $query->whereHas('subject', fn ($query) => $query
                 ->where(fn ($query) => $query->where('code', 'like', '%'.$search.'%')
@@ -46,6 +45,7 @@ class ClassRecordController extends Controller
             ->join('courses', 'courses.id', '=', 'sections.course_id')
             ->join('year_levels', 'year_levels.id', '=', 'sections.year_level_id')
             ->select('class_records.*')
+            ->withCount('students')
             ->orderBy('courses.code')
             ->orderBy('year_levels.name')
             ->orderBy('sections.name')

@@ -1,6 +1,10 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="text-xl font-semibold text-gray-800">{{ __('Excel Score Sheet') }}: {{ $classRecord->subject->code }}</h2>
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">{{ __('Gradebook') }}</p>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">{{ __('Excel Score Sheet') }}</h1>
+            <p class="mt-1 text-sm text-slate-500">{{ $classRecord->subject->code }} &middot; {{ $classRecord->subject->title }}</p>
+        </div>
     </x-slot>
     <div class="py-8">
         <div data-save-notification role="status" aria-live="polite" aria-atomic="true" class="fixed right-4 top-4 z-50 hidden max-w-sm rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-800 shadow-lg"></div>
@@ -16,24 +20,25 @@
                 </div>
             @endif
 
-            <div class="space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
+            <div class="space-y-4 bg-white p-5 shadow-sm sm:p-6">
                 <div class="flex flex-wrap gap-4 text-sm">
                     <a data-score-navigation href="{{ route('class-records.show', $classRecord) }}" class="text-indigo-700 underline">{{ __('Back to class record') }}</a>
                     <a data-score-navigation href="{{ route('scores.summary', $classRecord) }}" class="font-medium text-indigo-700 underline">{{ __('Grade Summary') }}</a>
                     <a data-score-navigation href="{{ route('grading.show', $classRecord) }}" class="text-indigo-700 underline">{{ __('Grading configuration') }}</a>
-                    <a data-score-navigation href="{{ route('scores.index', $classRecord) }}" class="text-indigo-700 underline">{{ __('Individual score entry') }}</a>
                     <a data-score-navigation href="{{ route('scores.history', $classRecord) }}" class="text-indigo-700 underline">{{ __('Score change history') }}</a>
                 </div>
-                <p class="text-sm text-gray-600">{{ __('Scores save automatically. Click a cell to enter scores. Blank scores count as zero and are flagged as missing.') }}</p>
+                <p class="text-sm text-gray-600">{{ __('Scores save automatically. Enter scores in 0.1-point increments; whole numbers are fine. Scroll horizontally to see all components. Blank scores count as zero and are flagged as missing.') }}</p>
+                <p class="text-sm text-gray-600">{{ __('Values are rounded to one decimal for display. Select a score to edit its exact value.') }}</p>
                 <p data-navigation-status role="alert" class="text-sm text-red-700"></p>
             </div>
 
             @php
                 $periodsByName = $periods->keyBy('name');
                 $scoreMap = $scores->keyBy(fn($score) => $score->student_id.'-'.$score->assessment_activity_id);
-                $displayNumber = fn ($number) => $number === null ? '-' : rtrim(rtrim(number_format($number, 6, '.', ''), '0'), '.');
+                $displayNumber = fn ($number) => $number === null ? '-' : number_format((float) $number, 1, '.', '');
                 $requestedPeriod = request()->query('period');
                 $activePeriod = in_array($requestedPeriod, ['midterm', 'final'], true) ? $requestedPeriod : 'midterm';
+                $viewMode = request()->query('view') === 'full' ? 'full' : 'tabs';
                 $activeComponents = [
                     'midterm' => $periodsByName->get('midterm')?->gradingComponents->first()?->id,
                     'final' => $periodsByName->get('final')?->gradingComponents->first()?->id,
@@ -52,6 +57,7 @@
 
             <form method="GET" action="{{ route('scores.excel', $classRecord) }}" data-student-search-form class="flex flex-wrap items-end gap-3 rounded-lg bg-white p-4 shadow-sm">
                 <input type="hidden" name="period" value="{{ $activePeriod }}">
+                <input type="hidden" name="view" value="{{ $viewMode }}">
                 @if ($activeComponents[$activePeriod] !== null)
                     <input type="hidden" name="component" value="{{ $activeComponents[$activePeriod] }}">
                 @endif
@@ -64,8 +70,26 @@
             </form>
 
             <div data-grade-row class="space-y-4"
-                x-data="{ activePeriod: @js($activePeriod), activeComponents: @js($activeComponents), hiddenActivities: {} }"
+                x-data="{ activePeriod: @js($activePeriod), activeComponents: @js($activeComponents), viewMode: @js($viewMode), hiddenActivities: {}, componentVisible(period, component) { return this.viewMode === 'full' || this.activeComponents[period] === component } }"
+                x-effect="const url = new URL(window.location.href);
+                    url.searchParams.set('view', viewMode);
+                    url.searchParams.set('period', activePeriod);
+                    if (activeComponents[activePeriod] != null) {
+                        url.searchParams.set('component', activeComponents[activePeriod]);
+                    } else {
+                        url.searchParams.delete('component');
+                    }
+                    window.history.replaceState(window.history.state, '', url);
+                    document.querySelector('[data-student-search-form] [name=view]').value = viewMode;
+                    document.querySelector('[data-student-search-form] [name=period]').value = activePeriod"
                 @score-reveal.window="activePeriod = $event.detail.period; activeComponents[activePeriod] = $event.detail.component; hiddenActivities[$event.detail.activity] = false">
+                <div x-show="true" style="display: none;" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                    <p class="px-1 text-sm font-medium text-slate-600">{{ __('Score sheet view') }}</p>
+                    <div class="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="{{ __('Score sheet view') }}">
+                        <button type="button" @click="viewMode = 'full'" :aria-pressed="viewMode === 'full'" :class="viewMode === 'full' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'" class="rounded-md px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">{{ __('Full view') }}</button>
+                        <button type="button" @click="viewMode = 'tabs'" :aria-pressed="viewMode === 'tabs'" :class="viewMode === 'tabs' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'" class="rounded-md px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">{{ __('Tab view') }}</button>
+                    </div>
+                </div>
                 <div role="tablist" aria-label="{{ __('Grading period') }}" x-show="true" style="display: none;" class="flex gap-2 rounded-lg bg-white p-2 shadow-sm">
                     @foreach (['midterm' => __('Midterm'), 'final' => __('Final')] as $name => $label)
                         <button type="button" role="tab" id="period-tab-{{ $name }}" aria-controls="period-panel-{{ $name }}"
@@ -80,7 +104,11 @@
                     <section id="period-panel-{{ $periodName }}" role="tabpanel" aria-labelledby="period-tab-{{ $periodName }}"
                         x-show="activePeriod === '{{ $periodName }}'" class="space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
                         <div class="flex flex-wrap items-center justify-between gap-3">
-                            <h3 class="text-lg font-semibold">{{ $periodLabel }}</h3>
+                            <div>
+                                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-600">{{ __('Class record') }}</p>
+                                <h3 class="mt-1 text-xl font-bold text-slate-900">{{ $periodLabel }} {{ __('gradebook') }}</h3>
+                            </div>
+                            <p class="text-xs text-slate-500">{{ __('Select a component to view its scores and manage its activities') }}</p>
                         </div>
                         @php
                             $period = $periodsByName->get($periodName);
@@ -92,7 +120,7 @@
                             <div role="tablist" aria-label="{{ __('Assessment components') }}" x-show="true" style="display: none;" class="flex flex-wrap gap-2 border-b border-gray-200">
                                 @foreach ($components as $component)
                                     <button type="button" role="tab" id="component-tab-{{ $component->id }}" aria-controls="component-panel-{{ $component->id }}"
-                                        :aria-selected="activeComponents['{{ $periodName }}'] === {{ $component->id }}" :tabindex="activeComponents['{{ $periodName }}'] === {{ $component->id }} ? 0 : -1" @click="activeComponents['{{ $periodName }}'] = {{ $component->id }}"
+                                        :aria-selected="activeComponents['{{ $periodName }}'] === {{ $component->id }}" :tabindex="activeComponents['{{ $periodName }}'] === {{ $component->id }} ? 0 : -1" @click="activeComponents['{{ $periodName }}'] = {{ $component->id }}; viewMode = 'tabs'"
                                         @keydown.arrow-right.prevent="const tab = $el.nextElementSibling || $el.parentElement.firstElementChild; tab.click(); tab.focus()"
                                         @keydown.arrow-left.prevent="const tab = $el.previousElementSibling || $el.parentElement.lastElementChild; tab.click(); tab.focus()"
                                         :class="activeComponents['{{ $periodName }}'] === {{ $component->id }} ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-600 hover:text-gray-900'"
@@ -141,73 +169,102 @@
                                             </div>
                                         </details>
                                     @endif
-                                    <div class="overflow-x-auto rounded-lg border border-gray-200">
-                                        <table class="w-full text-sm">
-                                            <thead class="bg-gray-50">
-                                                <tr class="border-b">
-                                                    <th class="sticky left-0 z-10 bg-gray-50 px-3 py-2 text-left font-semibold text-gray-900">{{ __('Student') }}</th>
-                                                    @foreach ($component->assessmentActivities as $activity)
-                                                        <th x-show="!hiddenActivities[{{ $activity->id }}]" class="px-3 py-2 text-center font-semibold text-gray-900">
-                                                            <div class="whitespace-nowrap">{{ substr($activity->name, 0, 10) }}</div>
-                                                            <div class="text-xs font-normal text-gray-600">/{{ $activity->maximum }}</div>
-                                                        </th>
-                                                    @endforeach
-                                                    <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Raw') }}</th>
-                                                    <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Max') }}</th>
-                                                    <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Weighted') }}</th>
-                                                    <th class="px-3 py-2 text-center font-semibold text-gray-900">{{ __('Exception') }}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody data-student-results="{{ $component->id }}">
-                                                @forelse ($students as $student)
-                                                    @php
-                                                        $studentGrades = $gradesByStudent[$student->id] ?? null;
-                                                        $componentResult = $studentGrades['periods'][$periodName]['components'][$component->id] ?? null;
-                                                    @endphp
-                                                    <tr data-component-student="{{ $student->id }}" data-component-id="{{ $component->id }}" class="border-b hover:bg-blue-50">
-                                                        <td class="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-gray-900 hover:bg-blue-50">
-                                                            <div class="text-sm">{{ $student->last_name }}, {{ $student->first_name }}</div>
-                                                            <div class="whitespace-nowrap text-xs text-gray-600">{{ $student->student_number }}</div>
-                                                        </td>
-                                                        @foreach ($component->assessmentActivities as $activity)
-                                                            @php
-                                                                $value = $scoreMap->get($student->id.'-'.$activity->id)?->value;
-                                                                $cellKey = $student->id.'-'.$activity->id;
-                                                                $oldScore = old('score_cell') === $cellKey && is_scalar(old('score')) ? old('score') : $value;
-                                                            @endphp
-                                                            @if (auth()->user()->can('update', $classRecord))
-                                                                <td x-show="!hiddenActivities[{{ $activity->id }}]" class="px-2 py-1">
-                                                                    <form method="POST" action="{{ route('scores.store', [$classRecord, $student->id, $activity]) }}" class="excel-score-form" data-cell-key="{{ $cellKey }}" data-student-id="{{ $student->id }}" data-period="{{ $periodName }}" data-component="{{ $component->id }}" data-activity-id="{{ $activity->id }}" data-student="{{ $student->last_name }}, {{ $student->first_name }}" data-activity="{{ $activity->name }}">
-                                                                        @csrf
-                                                                        <input type="hidden" name="score_cell" value="{{ $cellKey }}">
-                                                                        <input name="score" data-saved="{{ $value ?? '' }}" type="number" step="0.000001" min="{{ $activity->allow_negative ? '-9999999999.999999' : '0' }}" max="{{ $activity->maximum }}" value="{{ $oldScore }}" placeholder="-" class="w-16 rounded border text-center {{ $value === null ? 'bg-yellow-100' : 'bg-white' }} text-sm focus:border-indigo-500 focus:ring-indigo-500">
-                                                                    </form>
-                                                                </td>
-                                                            @else
-                                                                <td x-show="!hiddenActivities[{{ $activity->id }}]" class="px-2 py-1 text-center text-sm">{{ $value ?? '-' }}</td>
-                                                            @endif
-                                                        @endforeach
-                                                        <td data-result="raw" class="px-3 py-2 text-center text-sm font-medium">{{ $displayNumber($componentResult['raw'] ?? null) }}</td>
-                                                        <td data-result="maximum" class="px-3 py-2 text-center text-sm font-medium">{{ $displayNumber($componentResult['maximum'] ?? null) }}</td>
-                                                        <td data-result="weighted" class="px-3 py-2 text-center text-sm font-medium text-indigo-700">{{ $displayNumber($componentResult['weighted'] ?? null) }}</td>
-                                                        <td data-result="exception" role="status" class="px-3 py-2 text-center text-xs text-amber-700">{{ ($componentResult['missing'] ?? false) ? __('Missing score(s).') : '' }}</td>
-                                                    </tr>
-                                                @empty
-                                                    <tr>
-                                                        <td colspan="100" class="px-3 py-4 text-center text-sm text-gray-500">{{ $search !== '' ? __('No students match your search.') : __('No students enrolled.') }}</td>
-                                                    </tr>
-                                                @endforelse
-                                            </tbody>
-                                        </table>
-                                    </div>
                                 </div>
                             @endforeach
+                            <div class="overflow-x-auto rounded-xl border border-slate-300" tabindex="0" role="region" aria-label="{{ __(':period gradebook; scroll horizontally to view all components', ['period' => $periodLabel]) }}">
+                                <table class="gradebook-table w-full text-sm">
+                                    <thead>
+                                        <tr>
+                                            <th colspan="4" scope="colgroup" class="gradebook-profile">{{ __('Profile details') }}</th>
+                                            @foreach ($components as $component)
+                                                <th scope="colgroup" class="gradebook-group gradebook-color-{{ $loop->index % 4 }}"
+                                                    x-show="componentVisible('{{ $periodName }}', {{ $component->id }})"
+                                                    colspan="{{ $component->assessmentActivities->count() + 4 }}"
+                                                    :colspan="{{ $component->assessmentActivities->count() + 4 }} - [{{ $component->assessmentActivities->pluck('id')->join(',') }}].filter(id => hiddenActivities[id]).length">
+                                                    {{ $component->name }}
+                                                </th>
+                                            @endforeach
+                                            <th rowspan="2" scope="col" class="gradebook-final">{{ $periodLabel }}<br>{{ __('grade') }}</th>
+                                        </tr>
+                                        <tr>
+                                            <th scope="col" class="gradebook-profile">{{ __('No.') }}</th>
+                                            <th scope="col" class="gradebook-profile">{{ __('ID number') }}</th>
+                                            <th scope="col" class="gradebook-profile gradebook-student">{{ __('Student name') }}</th>
+                                            <th scope="col" class="gradebook-profile">{{ __('Section') }}</th>
+                                            @foreach ($components as $component)
+                                                @php
+                                                    $color = $loop->index % 4;
+                                                @endphp
+                                                @foreach ($component->assessmentActivities as $activity)
+                                                    <th scope="col" x-show="componentVisible('{{ $periodName }}', {{ $component->id }}) && !hiddenActivities[{{ $activity->id }}]" class="gradebook-activity gradebook-color-{{ $color }}">
+                                                        <span>{{ $activity->name }}</span>
+                                                        <small>/ {{ $displayNumber((float) $activity->maximum) }}</small>
+                                                    </th>
+                                                @endforeach
+                                                <th scope="col" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-color-{{ $color }}">{{ __('Raw') }}</th>
+                                                <th scope="col" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-color-{{ $color }}">{{ __('Max') }}</th>
+                                                <th scope="col" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-color-{{ $color }}">{{ __('Weighted') }}<small>{{ $displayNumber((float) $component->weight) }}%</small></th>
+                                                <th scope="col" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-color-{{ $color }}">{{ __('Status') }}</th>
+                                            @endforeach
+                                        </tr>
+                                    </thead>
+                                    <tbody data-student-results="{{ $periodName }}">
+                                        @forelse ($students as $student)
+                                            @php
+                                                $periodGrade = $gradesByStudent[$student->id]['periods'][$periodName] ?? null;
+                                            @endphp
+                                            <tr data-grade-student="{{ $student->id }}" data-grade-period="{{ $periodName }}">
+                                                <td class="gradebook-number">{{ $students->firstItem() + $loop->index }}</td>
+                                                <td class="gradebook-id">{{ $student->student_number }}</td>
+                                                <th scope="row" class="gradebook-student">{{ $student->last_name }}, {{ $student->first_name }}{{ $student->trashed() ? ' ('.__('Archived').')' : '' }}</th>
+                                                <td class="gradebook-value gradebook-section">{{ $classRecord->section->label() }}</td>
+                                                @foreach ($components as $component)
+                                                    @php
+                                                        $color = $loop->index % 4;
+                                                        $componentResult = $periodGrade['components'][$component->id] ?? null;
+                                                    @endphp
+                                                    @foreach ($component->assessmentActivities as $activity)
+                                                        @php
+                                                            $value = $scoreMap->get($student->id.'-'.$activity->id)?->value;
+                                                            $cellKey = $student->id.'-'.$activity->id;
+                                                            $oldScore = old('score_cell') === $cellKey && is_scalar(old('score')) ? old('score') : $value;
+                                                        @endphp
+                                                        @if (auth()->user()->can('update', $classRecord))
+                                                            <td x-show="componentVisible('{{ $periodName }}', {{ $component->id }}) && !hiddenActivities[{{ $activity->id }}]" class="gradebook-input-cell">
+                                                                <form method="POST" action="{{ route('scores.store', [$classRecord, $student->id, $activity]) }}" class="excel-score-form" data-cell-key="{{ $cellKey }}" data-student-id="{{ $student->id }}" data-period="{{ $periodName }}" data-component="{{ $component->id }}" data-activity-id="{{ $activity->id }}" data-student="{{ $student->last_name }}, {{ $student->first_name }}" data-activity="{{ $activity->name }}">
+                                                                    @csrf
+                                                                    <input type="hidden" name="score_cell" value="{{ $cellKey }}">
+                                                                    <span data-score-display aria-hidden="true" class="gradebook-score-display {{ $value === null ? 'bg-yellow-100' : 'bg-white' }}">{{ is_numeric($oldScore) ? $displayNumber($oldScore) : '-' }}</span>
+                                                                    <input name="score" data-saved="{{ $value ?? '' }}" type="number" step="0.1" min="{{ $activity->allow_negative ? '-9999999999.9' : '0' }}" max="{{ $activity->maximum }}" value="{{ $oldScore }}" placeholder="-" aria-label="{{ $student->last_name }}, {{ $student->first_name }} - {{ $component->name }} - {{ $activity->name }}" class="gradebook-input {{ $value === null ? 'bg-yellow-100' : 'bg-white' }}">
+                                                                </form>
+                                                            </td>
+                                                        @else
+                                                            <td x-show="componentVisible('{{ $periodName }}', {{ $component->id }}) && !hiddenActivities[{{ $activity->id }}]" class="gradebook-value">{{ $displayNumber($value) }}</td>
+                                                        @endif
+                                                    @endforeach
+                                                    <td data-component-id="{{ $component->id }}" data-result="raw" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-value gradebook-total gradebook-color-{{ $color }}">{{ $displayNumber($componentResult['raw'] ?? null) }}</td>
+                                                    <td data-component-id="{{ $component->id }}" data-result="maximum" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-value gradebook-total gradebook-color-{{ $color }}">{{ $displayNumber($componentResult['maximum'] ?? null) }}</td>
+                                                    <td data-component-id="{{ $component->id }}" data-result="weighted" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-value gradebook-total gradebook-color-{{ $color }}">{{ $displayNumber($componentResult['weighted'] ?? null) }}</td>
+                                                    <td data-component-id="{{ $component->id }}" data-result="exception" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" role="status" class="gradebook-status gradebook-color-{{ $color }}">{{ ($componentResult['missing'] ?? false) ? __('Missing score(s).') : '' }}</td>
+                                                @endforeach
+                                                <td class="gradebook-final gradebook-value">
+                                                    <span data-result="period-grade">{{ ($periodGrade['grade'] ?? null) === null ? ($periodGrade['status'] ?? '-') : $displayNumber($periodGrade['grade']) }}</span>
+                                                    <span data-result="period-exception" role="status" class="gradebook-period-status">{{ ($periodGrade['missing'] ?? false) ? __('Missing score(s).') : '' }}</span>
+                                                </td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="100" class="px-3 py-6 text-center text-sm text-gray-500">{{ $search !== '' ? __('No students match your search.') : __('No students enrolled.') }}</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
                         @endif
                     </section>
                 @endforeach
                 <div data-score-pagination
                     x-effect="$el.querySelectorAll('a[href]').forEach(link => {
                         const url = new URL(link.href);
+                        url.searchParams.set('view', viewMode);
                         url.searchParams.set('period', activePeriod);
                         if (activeComponents[activePeriod] != null) {
                             url.searchParams.set('component', activeComponents[activePeriod]);
@@ -222,7 +279,8 @@
 
     <script>
         (() => {
-            const displayNumber = value => value === null ? '-' : Number(value).toFixed(6).replace(/\.?0+$/, '');
+            const numberFormatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
+            const displayNumber = value => value === null || value === '' ? '-' : numberFormatter.format(Number(value));
             const notification = document.querySelector('[data-save-notification]');
             let notificationTimer = null;
             let queue = Promise.resolve();
@@ -230,14 +288,16 @@
 
             const updateGrades = (studentId, grades) => {
                 for (const [name, period] of Object.entries(grades.periods)) {
+                    const row = document.querySelector(`[data-grade-student="${studentId}"][data-grade-period="${name}"]`);
+                    if (!row) continue;
                     for (const [id, component] of Object.entries(period.components)) {
-                        const row = document.querySelector(`[data-component-student="${studentId}"][data-component-id="${id}"]`);
-                        if (!row) continue;
                         for (const field of ['raw', 'maximum', 'weighted']) {
-                            row.querySelector(`[data-result="${field}"]`).textContent = displayNumber(component[field]);
+                            row.querySelector(`[data-component-id="${id}"][data-result="${field}"]`).textContent = displayNumber(component[field]);
                         }
-                        row.querySelector('[data-result="exception"]').textContent = component.missing ? 'Missing score(s).' : '';
+                        row.querySelector(`[data-component-id="${id}"][data-result="exception"]`).textContent = component.missing ? 'Missing score(s).' : '';
                     }
+                    row.querySelector('[data-result="period-grade"]').textContent = period.grade === null ? period.status : displayNumber(period.grade);
+                    row.querySelector('[data-result="period-exception"]').textContent = period.missing ? 'Missing score(s).' : '';
                 }
             };
 
@@ -245,7 +305,7 @@
 
             const updateNotification = () => {
                 clearTimeout(notificationTimer);
-                const invalid = forms.find(state => !state.input.checkValidity());
+                const invalid = forms.find(state => state.input.value !== state.saved && !state.input.checkValidity());
                 const failed = forms.find(state => state.error && state.input.value !== state.saved);
                 const pending = forms.some(state => state.pending > 0);
                 const unsaved = forms.some(state => state.input.value !== state.saved);
@@ -269,14 +329,16 @@
             const save = (state) => {
                 clearTimeout(state.timer);
                 state.timer = null;
+                const value = state.input.value;
+
+                if (state.pending === 0 && value === state.saved) return true;
 
                 if (!state.input.checkValidity()) {
                     updateNotification();
                     return false;
                 }
 
-                const value = state.input.value;
-                if ((state.pending > 0 && value === state.queued) || (state.pending === 0 && value === state.saved)) {
+                if (state.pending > 0 && value === state.queued) {
                     return true;
                 }
 
@@ -314,6 +376,8 @@
                             const saved = state.input.value === state.saved;
                             state.input.classList.toggle('bg-yellow-100', saved && state.saved === '');
                             state.input.classList.toggle('bg-white', saved && state.saved !== '');
+                            state.display.classList.toggle('bg-yellow-100', saved && state.saved === '');
+                            state.display.classList.toggle('bg-white', saved && state.saved !== '');
                         }
                         updateNotification();
                     }
@@ -327,6 +391,7 @@
                     const state = {
                         form,
                         input,
+                        display: form.querySelector('[data-score-display]'),
                         saved: input.dataset.saved,
                         pending: 0,
                         queued: null,
@@ -336,6 +401,7 @@
                     input.addEventListener('input', () => {
                         clearTimeout(state.timer);
                         state.error = '';
+                        state.display.textContent = input.validity.badInput ? 'Invalid' : displayNumber(input.value);
                         updateNotification();
                         state.timer = setTimeout(() => save(state), 500);
                     });
@@ -344,14 +410,13 @@
                         event.preventDefault();
                         save(state);
                     });
+                    form.classList.add('gradebook-score-enhanced');
                     return state;
                 });
             };
             initializeForms();
 
-            const hasUnsaved = () => forms.some(state =>
-                state.pending > 0 || state.input.value !== state.saved || !state.input.checkValidity()
-            );
+            const hasUnsaved = () => forms.some(state => state.pending > 0 || state.input.value !== state.saved);
 
             window.addEventListener('beforeunload', event => {
                 if (hasUnsaved()) {
@@ -394,7 +459,7 @@
                     forms.forEach(state => { state.input.readOnly = false; });
                     navigating = false;
                     navigationStatus.textContent = 'Some scores were not saved. Retry before leaving.';
-                    const failed = forms.find(state => state.input.value !== state.saved || !state.input.checkValidity());
+                    const failed = forms.find(state => state.input.value !== state.saved);
                     if (failed) await revealScore(failed);
                     return false;
                 }
