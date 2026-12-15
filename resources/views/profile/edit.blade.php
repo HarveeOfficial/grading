@@ -21,15 +21,17 @@
                     </div>
                 </dl>
             </section>
-            <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg">
-                <div class="w-full">
-                    @include('profile.partials.update-profile-information-form')
+            <div class="grid items-start gap-6 lg:grid-cols-2">
+                <div class="flex p-4 sm:p-8 bg-white shadow sm:rounded-lg justify-center align-center">
+                    <div class="w-full max-w-xl">
+                        @include('profile.partials.update-profile-information-form')
+                    </div>
                 </div>
-            </div>
 
-            <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg">
-                <div class="w-full">
-                    @include('profile.partials.update-password-form')
+                <div class="flex p-4 sm:p-8 bg-white shadow sm:rounded-lg justify-center align-center">
+                    <div class="w-full max-w-xl">
+                        @include('profile.partials.update-password-form')
+                    </div>
                 </div>
             </div>
         </div>
