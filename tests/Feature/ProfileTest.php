@@ -33,6 +33,16 @@ test('profile information can be updated', function () {
     $this->assertNull($user->email_verified_at);
 });
 
+test('profile and password success statuses display readable success messages', function (string $status) {
+    $this->actingAs(User::factory()->create())
+        ->withSession(['status' => $status])
+        ->get('/profile')
+        ->assertOk()
+        ->assertSee('data-sweet-success role="status"', false)
+        ->assertSee('Saved.')
+        ->assertDontSee($status);
+})->with(['profile-updated', 'password-updated']);
+
 test('email verification status is unchanged when the email address is unchanged', function () {
     $user = User::factory()->create();
 

@@ -21,7 +21,7 @@
         </header>
         <main class="w-full space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
             @if (session('status'))
-                <p role="status" class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
+                <p data-sweet-success role="status" class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
             @endif
             <div>
                 <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{{ __('My scores') }}</h1>

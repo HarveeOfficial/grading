@@ -20,6 +20,14 @@ test('reset password link can be requested', function () {
     Notification::assertSentTo($user, ResetPassword::class);
 });
 
+test('password reset success messages are available to SweetAlert', function () {
+    $this->withSession(['status' => 'Reset link sent.'])
+        ->get('/forgot-password')
+        ->assertOk()
+        ->assertSee('data-sweet-success role="status"', false)
+        ->assertSee('Reset link sent.');
+});
+
 test('reset password screen can be rendered', function () {
     Notification::fake();
 

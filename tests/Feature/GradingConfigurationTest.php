@@ -98,6 +98,59 @@ test('teachers create edit and delete components and activities', function () {
     $this->assertDatabaseMissing('assessment_activities', ['id' => $remaining->id]);
 });
 
+test('component modal supplies the correct actions and safely preserves component values', function () {
+    $component = GradingComponent::factory()->create(['name' => 'Teacher\'s "Quizzes" <1>', 'weight' => 25]);
+    $period = $component->period;
+    $record = $period->template->classRecord;
+
+    $this->actingAs($record->teacher)->get(route('grading.show', $record))
+        ->assertOk()
+        ->assertSee('id="grading-component-form"', false)
+        ->assertSee('data-action="'.route('grading.components.store', [$record, $period]).'"', false)
+        ->assertSee('data-action="'.route('grading.components.update', [$record, $period, $component]).'"', false)
+        ->assertSee('data-name="'.e($component->name).'"', false)
+        ->assertSee('data-weight="25"', false);
+
+    $this->actingAs(User::factory()->administrator()->create())->get(route('grading.show', $record))
+        ->assertDontSee('data-component-modal', false)
+        ->assertDontSee('id="grading-component-form"', false);
+});
+
+test('component modal requests receive validation errors without changing the component', function () {
+    $component = GradingComponent::factory()->create(['name' => 'Original', 'weight' => 25]);
+    $period = $component->period;
+    $record = $period->template->classRecord;
+
+    $this->actingAs($record->teacher)->postJson(route('grading.components.store', [$record, $period]), [
+        'name' => '', 'weight' => 101,
+    ])->assertUnprocessable()->assertJsonValidationErrors(['name', 'weight']);
+    $this->actingAs($record->teacher)->putJson(route('grading.components.update', [$record, $period, $component]), [
+        'name' => 'Changed', 'weight' => 1.5,
+    ])->assertUnprocessable()->assertJsonValidationErrors('weight');
+
+    $this->assertDatabaseHas('grading_components', ['id' => $component->id, 'name' => 'Original', 'weight' => 25]);
+    $this->assertDatabaseCount('grading_components', 1);
+});
+
+test('grading success messages are available to SweetAlert without marking errors as successful', function () {
+    $component = GradingComponent::factory()->create();
+    $record = $component->period->template->classRecord;
+
+    $this->actingAs($record->teacher)
+        ->withSession(['status' => 'Grading component updated.'])
+        ->get(route('grading.show', $record))
+        ->assertOk()
+        ->assertSee('data-sweet-success role="status"', false)
+        ->assertSee('Grading component updated.');
+
+    $this->actingAs($record->teacher)
+        ->withSession(['status' => null, 'error' => 'Unable to delete.'])
+        ->get(route('grading.show', $record))
+        ->assertOk()
+        ->assertDontSee('data-sweet-success', false)
+        ->assertSee('Unable to delete.');
+});
+
 test('delete confirmations identify components and activities and their score records', function () {
     $component = GradingComponent::factory()->create(['name' => 'Teacher\'s "Quizzes"']);
     $period = $component->period;
@@ -145,7 +198,14 @@ test('moving an activity keeps scores and history and recalculates both componen
 
     $this->actingAs($record->teacher)->get(route('grading.activities.edit', $params))
         ->assertOk()->assertSee('Projects')->assertSee('Quizzes')->assertSee('keeps its scores and history');
-    $this->actingAs($record->teacher)->get(route('grading.show', $record))->assertSee('Edit / move');
+    $this->actingAs($record->teacher)->get(route('grading.show', $record))
+        ->assertSee('Edit / move')
+        ->assertSee('id="grading-activity-form-'.$period->id.'"', false)
+        ->assertSee('data-template="grading-activity-form-'.$period->id.'"', false)
+        ->assertSee('data-action="'.route('grading.activities.update', $params).'"', false)
+        ->assertSee('data-grading-component-id="'.$component->id.'"', false)
+        ->assertSee('data-maximum="10.000000"', false)
+        ->assertSee('>Projects</option>', false);
     $this->actingAs($record->teacher)->put(route('grading.activities.update', $params), [
         'name' => $activity->name, 'maximum' => 4, 'allow_negative' => 0,
         'include_in_raw' => 1, 'include_in_maximum' => 1, 'grading_component_id' => $destination->id,

@@ -9,7 +9,7 @@
     <div class="py-12">
         <div class="w-full px-4 sm:px-6 lg:px-8">
             @if (session('status'))
-                <p role="status" class="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
+                <p data-sweet-success role="status" class="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
             @endif
             @if (session('error'))
                 <p role="alert" class="mb-4 rounded-md bg-red-50 p-4 text-sm text-red-800">{{ session('error') }}</p>

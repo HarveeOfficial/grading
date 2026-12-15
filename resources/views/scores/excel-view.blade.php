@@ -10,7 +10,7 @@
         <div data-save-notification role="status" aria-live="polite" aria-atomic="true" class="fixed right-4 top-4 z-50 hidden max-w-sm rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-800 shadow-lg"></div>
         <div class="mx-auto space-y-4 px-4 sm:px-6 lg:px-8">
             @if (session('status'))
-                <p role="status" class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
+                <p data-sweet-success role="status" class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
             @endif
             @if ($errors->any())
                 <div role="alert" class="rounded-md bg-red-50 p-4 text-sm text-red-800">
@@ -349,6 +349,7 @@
                 updateNotification();
 
                 queue = queue.then(async () => {
+                    let succeeded = false;
                     try {
                         const response = await fetch(state.form.action, {
                             method: 'POST',
@@ -367,6 +368,7 @@
                         updateGrades(state.form.dataset.studentId, result.grades);
                         state.saved = value;
                         state.error = '';
+                        succeeded = true;
                     } catch (error) {
                         state.error = error.message || 'Please try again.';
                     } finally {
@@ -380,6 +382,9 @@
                             state.display.classList.toggle('bg-white', saved && state.saved !== '');
                         }
                         updateNotification();
+                        if (succeeded && !forms.some(item => item.pending > 0 || item.input.value !== item.saved)) {
+                            window.dispatchEvent(new CustomEvent('score-saved', { detail: { message: notification.textContent, notification } }));
+                        }
                     }
                 });
                 return true;

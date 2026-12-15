@@ -5,7 +5,7 @@
     <div class="py-12">
         <div class="w-full space-y-5 px-4 sm:px-6 lg:px-8">
             @if (session('status'))
-                <p role="status" class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
+                <p data-sweet-success role="status" class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
             @endif
             @if (session('error'))
                 <p role="alert" class="rounded-md bg-red-50 p-4 text-sm text-red-800">{{ session('error') }}</p>
