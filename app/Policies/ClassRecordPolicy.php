@@ -13,7 +13,7 @@ class ClassRecordPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->isAdministrator() || $user->isTeacher();
+        return $user->isAdministrator() || $user->isDepartmentAdmin() || $user->isTeacher();
     }
 
     /**
@@ -21,7 +21,9 @@ class ClassRecordPolicy
      */
     public function view(User $user, ClassRecord $classRecord): Response
     {
-        return $user->isAdministrator() || ($user->isTeacher() && $user->id === $classRecord->teacher_id)
+        return $user->isAdministrator()
+            || ($user->isDepartmentAdmin() && $user->department_id === $classRecord->department_id && $user->department_id === $classRecord->teacher->department_id)
+            || ($user->isTeacher() && $user->id === $classRecord->teacher_id && $user->department_id === $classRecord->department_id)
             ? Response::allow()
             : Response::denyAsNotFound();
     }
@@ -31,7 +33,7 @@ class ClassRecordPolicy
      */
     public function create(User $user): bool
     {
-        return $user->isTeacher();
+        return $user->isTeacher() || $user->isDepartmentAdmin();
     }
 
     /**
@@ -39,9 +41,22 @@ class ClassRecordPolicy
      */
     public function update(User $user, ClassRecord $classRecord): Response
     {
-        return $user->isTeacher() && $user->id === $classRecord->teacher_id
+        return ($user->isDepartmentAdmin() && $user->department_id === $classRecord->department_id && $user->department_id === $classRecord->teacher->department_id)
+            || ($user->isTeacher() && $user->id === $classRecord->teacher_id && $user->department_id === $classRecord->department_id)
             ? Response::allow()
             : Response::denyAsNotFound();
+    }
+
+    public function updateGrading(User $user, ClassRecord $classRecord): Response
+    {
+        $response = $this->update($user, $classRecord);
+        if ($response->denied()) {
+            return $response;
+        }
+
+        return $classRecord->hasStudentsOutsideDepartment()
+            ? Response::deny('Grading configuration is locked while students from another department remain enrolled.')
+            : Response::allow();
     }
 
     /**

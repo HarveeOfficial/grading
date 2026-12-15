@@ -14,9 +14,14 @@
             <div class="space-y-3 bg-white p-6 shadow-sm sm:rounded-lg">
                 <a href="{{ route('class-records.show', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Back to class record') }}</a>
                 <p class="text-sm text-gray-700">{{ __('This configuration belongs only to this class. Changes affect calculated grades.') }}</p>
+                @can('update', $classRecord)
+                    @cannot('updateGrading', $classRecord)
+                        <p role="status" class="text-sm text-amber-700">{{ __('Grading configuration is locked while students from another department remain enrolled.') }}</p>
+                    @endcannot
+                @endcan
                 <a href="{{ route('scores.excel', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Open score sheet') }}</a>
                 @unless ($classRecord->gradingTemplate)
-                    @can('update', $classRecord)
+                    @can('updateGrading', $classRecord)
                         <form method="POST" action="{{ route('grading.store', $classRecord) }}">
                             @csrf
                             <x-primary-button>{{ __('Set up midterm and final periods') }}</x-primary-button>
@@ -27,7 +32,7 @@
                 @endunless
             </div>
             @if ($classRecord->gradingTemplate)
-                @can('update', $classRecord)
+                @can('updateGrading', $classRecord)
                     <template id="grading-component-form">
                         <form class="space-y-4 text-left">
                             @csrf
@@ -48,7 +53,7 @@
                     <h3 class="text-lg font-semibold">{{ __('Grading base') }}</h3>
                     <p class="text-sm text-gray-600">{{ __('Both periods use: sum of weighted components divided by 2, plus the base. The recommended base is 50. Use a whole-number base from 0 to 100. Bases above 50 may produce grades above 100.') }}</p>
                     <p class="text-sm text-gray-600">{{ __('Configure component percentages below for each period. Changes apply only to this class.') }}</p>
-                    @can('update', $classRecord)
+                    @can('updateGrading', $classRecord)
                         <form method="POST" action="{{ route('grading.update', $classRecord) }}" class="flex flex-wrap items-end gap-3">
                             @csrf @method('PUT')
                             <div>
@@ -67,7 +72,7 @@
                 </section>
                 @foreach ($classRecord->gradingTemplate->periods->sortBy(fn ($period) => $period->name === 'midterm' ? 0 : 1) as $period)
                     <section class="space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
-                        @can('update', $classRecord)
+                        @can('updateGrading', $classRecord)
                             <template id="grading-activity-form-{{ $period->id }}">
                                 <form class="space-y-4 text-left">
                                     @csrf
@@ -105,7 +110,7 @@
                         @endcan
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <h3 class="text-lg font-semibold">{{ $period->name === 'midterm' ? __('Midterm') : __('Final') }}</h3>
-                            @can('update', $classRecord)
+                            @can('updateGrading', $classRecord)
                                 <a class="text-sm text-indigo-700 underline" href="{{ route('grading.components.create', [$classRecord, $period]) }}" data-component-modal data-action="{{ route('grading.components.store', [$classRecord, $period]) }}" data-period="{{ $period->name === 'midterm' ? __('Midterm') : __('Final') }}" data-title="{{ __('Add component') }}" data-save="{{ __('Save') }}" data-cancel="{{ __('Cancel') }}" data-error="{{ __('Unable to save the component. Please try again.') }}">{{ __('Add component') }}</a>
                             @endcan
                         </div>
@@ -128,7 +133,7 @@
                                         <h4 class="font-semibold">{{ $component->name }}</h4>
                                         <p class="text-sm text-gray-600">{{ __('Weight:') }} {{ $displayPercentage($component->weight) }}% &middot; {{ __('Activities:') }} {{ $component->assessmentActivities->count() }}</p>
                                     </div>
-                                    @can('update', $classRecord)
+                                    @can('updateGrading', $classRecord)
                                         <div class="flex flex-wrap gap-3 text-sm">
                                             <a class="text-indigo-700 underline" href="{{ route('grading.components.edit', [$classRecord, $period, $component]) }}" data-component-modal data-action="{{ route('grading.components.update', [$classRecord, $period, $component]) }}" data-method="PUT" data-name="{{ $component->name }}" data-weight="{{ $displayPercentage($component->weight) }}" data-period="{{ $period->name === 'midterm' ? __('Midterm') : __('Final') }}" data-title="{{ __('Edit component') }}" data-save="{{ __('Save') }}" data-cancel="{{ __('Cancel') }}" data-error="{{ __('Unable to save the component. Please try again.') }}">{{ __('Edit component') }}</a>
                                             <form method="POST" action="{{ route('grading.components.destroy', [$classRecord, $period, $component]) }}" data-confirm="{{ $componentConfirmation }}" data-sweet-confirm data-confirm-button="{{ __('Delete') }}" data-cancel-button="{{ __('Cancel') }}" onsubmit="return confirm(this.dataset.confirm)">
@@ -146,7 +151,7 @@
                                             <th class="px-2 py-2">{{ __('Raw total') }}</th>
                                             <th class="px-2 py-2">{{ __('Maximum total') }}</th>
                                             <th class="px-2 py-2">{{ __('Negative scores') }}</th>
-                                            @can('update', $classRecord)<th class="px-2 py-2">{{ __('Actions') }}</th>@endcan
+                                            @can('updateGrading', $classRecord)<th class="px-2 py-2">{{ __('Actions') }}</th>@endcan
                                         </tr></thead>
                                         <tbody>
                                             @forelse ($component->assessmentActivities as $activity)
@@ -165,7 +170,7 @@
                                                     <td class="px-2 py-2">{{ $activity->include_in_raw ? __('Included') : __('Excluded') }}</td>
                                                     <td class="px-2 py-2">{{ $activity->include_in_maximum ? __('Included') : __('Excluded') }}</td>
                                                     <td class="px-2 py-2">{{ $activity->allow_negative ? __('Allowed') : __('Not allowed') }}</td>
-                                                    @can('update', $classRecord)
+                                                    @can('updateGrading', $classRecord)
                                                         <td class="px-2 py-2">
                                                             <div class="flex gap-3">
                                                                 <a class="text-indigo-700 underline" href="{{ route('grading.activities.edit', [$classRecord, $period, $component, $activity]) }}" data-component-modal data-template="grading-activity-form-{{ $period->id }}" data-action="{{ route('grading.activities.update', [$classRecord, $period, $component, $activity]) }}" data-method="PUT" data-name="{{ $activity->name }}" data-maximum="{{ $activity->maximum }}" data-grading-component-id="{{ $component->id }}" data-allow-negative="{{ (int) $activity->allow_negative }}" data-include-in-raw="{{ (int) $activity->include_in_raw }}" data-include-in-maximum="{{ (int) $activity->include_in_maximum }}" data-period="{{ $period->name === 'midterm' ? __('Midterm') : __('Final') }}" data-title="{{ __('Edit activity') }}" data-save="{{ __('Save') }}" data-cancel="{{ __('Cancel') }}" data-error="{{ __('Unable to save the activity. Please try again.') }}">{{ __('Edit / move') }}</a>

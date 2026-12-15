@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -24,6 +25,8 @@ class User extends Authenticatable
 
     public const ROLE_TEACHER = 'teacher';
 
+    public const ROLE_DEPARTMENT_ADMIN = 'department_admin';
+
     public function isAdministrator(): bool
     {
         return $this->role === self::ROLE_ADMINISTRATOR;
@@ -32,6 +35,21 @@ class User extends Authenticatable
     public function isTeacher(): bool
     {
         return $this->role === self::ROLE_TEACHER;
+    }
+
+    public function isDepartmentAdmin(): bool
+    {
+        return $this->role === self::ROLE_DEPARTMENT_ADMIN && $this->department_id !== null;
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function course(): BelongsTo
+    {
+        return $this->belongsTo(Course::class);
     }
 
     public function classRecords(): HasMany
@@ -63,6 +81,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'department_id' => 'integer',
+            'course_id' => 'integer',
         ];
     }
 }

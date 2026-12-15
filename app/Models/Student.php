@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
-#[Fillable(['student_number', 'first_name', 'middle_name', 'last_name', 'section_id'])]
+#[Fillable(['student_number', 'first_name', 'middle_name', 'last_name', 'section_id', 'department_id'])]
 class Student extends Authenticatable
 {
     /** @use HasFactory<StudentFactory> */
@@ -30,6 +30,6 @@ class Student extends Authenticatable
 
     protected function casts(): array
     {
-        return ['must_change_password' => 'boolean'];
+        return ['must_change_password' => 'boolean', 'department_id' => 'integer'];
     }
 }

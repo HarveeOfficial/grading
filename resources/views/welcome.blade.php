@@ -43,7 +43,7 @@
                         {{ __('Grade smarter,') }} <span class="text-indigo-600">{{ __('not harder.') }}</span>
                     </h1>
                     <p class="mt-5 max-w-xl text-lg text-slate-600">
-                        {{ __('Record scores in an Excel-style sheet, set your own component percentages and base grade per subject, and get Midterm, Final and Overall grades computed instantly.') }}
+                        {{ __('Grading and Records Automation for Digital Education and Web-based Information System for Educators') }}
                     </p>
                     <div class="mt-8 flex flex-wrap gap-3">
                         @auth

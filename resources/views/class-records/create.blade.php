@@ -4,6 +4,18 @@
         <div class="mx-auto max-w-2xl px-4 sm:px-6 lg:px-8">
             <form method="POST" action="{{ route('class-records.store') }}" class="space-y-5 bg-white p-6 shadow-sm sm:rounded-lg">
                 @csrf
+                @if (auth()->user()->isDepartmentAdmin())
+                    <div>
+                        <x-input-label for="teacher_id" :value="__('Teacher')" />
+                        <select id="teacher_id" name="teacher_id" required class="mt-1 block w-full rounded-md border-gray-300">
+                            <option value="">{{ __('Select a teacher') }}</option>
+                            @foreach ($teachers as $teacher)
+                                <option value="{{ $teacher->id }}" @selected(old('teacher_id') == $teacher->id)>{{ $teacher->name }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('teacher_id')" />
+                    </div>
+                @endif
                 @foreach (['academic_year_id' => [__('Academic year'), $years], 'semester_id' => [__('Semester'), $semesters], 'subject_id' => [__('Subject'), $subjects], 'section_id' => [__('Course, year and section'), $sections]] as $field => [$label, $options])
                     <div>
                         @if ($field === 'section_id')

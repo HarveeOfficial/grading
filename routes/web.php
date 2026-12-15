@@ -3,6 +3,8 @@
 use App\Http\Controllers\AcademicCatalogController;
 use App\Http\Controllers\AssessmentActivityController;
 use App\Http\Controllers\ClassRecordController;
+use App\Http\Controllers\DepartmentAdminController;
+use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\GradingComponentController;
 use App\Http\Controllers\GradingTemplateController;
 use App\Http\Controllers\ProfileController;
@@ -54,14 +56,14 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
     Route::post('class-records/{classRecord}/scores/{student}/{assessmentActivity}', [StudentScoreController::class, 'store'])
         ->withTrashed()->middleware('can:update,classRecord')->name('scores.store');
     Route::post('class-records/{classRecord}/scores/periods/{gradingPeriod}/components/{gradingComponent}/activities', [AssessmentActivityController::class, 'store'])
-        ->scopeBindings()->middleware('can:update,classRecord')->name('scores.activities.store');
+        ->scopeBindings()->middleware('can:updateGrading,classRecord')->name('scores.activities.store');
 
     Route::prefix('class-records/{classRecord}/grading')->name('grading.')->scopeBindings()->group(function () {
         Route::get('/', [GradingTemplateController::class, 'show'])->middleware('can:view,classRecord')->name('show');
-        Route::post('/', [GradingTemplateController::class, 'store'])->middleware('can:update,classRecord')->name('store');
-        Route::put('/', [GradingTemplateController::class, 'update'])->middleware('can:update,classRecord')->name('update');
+        Route::post('/', [GradingTemplateController::class, 'store'])->middleware('can:updateGrading,classRecord')->name('store');
+        Route::put('/', [GradingTemplateController::class, 'update'])->middleware('can:updateGrading,classRecord')->name('update');
 
-        Route::middleware('can:update,classRecord')->group(function () {
+        Route::middleware('can:updateGrading,classRecord')->group(function () {
             Route::get('periods/{gradingPeriod}/components/create', [GradingComponentController::class, 'create'])->name('components.create');
             Route::post('periods/{gradingPeriod}/components', [GradingComponentController::class, 'store'])->name('components.store');
             Route::get('periods/{gradingPeriod}/components/{gradingComponent}/edit', [GradingComponentController::class, 'edit'])->name('components.edit');
@@ -77,6 +79,11 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
     Route::resource('teachers', TeacherController::class)
         ->except('show')
         ->middleware('can:manage-teachers');
+
+    Route::middleware('can:manage-departments')->group(function () {
+        Route::resource('departments', DepartmentController::class)->except('show');
+        Route::resource('department-admins', DepartmentAdminController::class)->except('show');
+    });
 
     Route::middleware('can:manage-students')->group(function () {
         Route::get('students/import', [StudentController::class, 'importForm'])->name('students.import');

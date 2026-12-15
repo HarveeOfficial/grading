@@ -25,7 +25,7 @@ class StudentImporter
     /**
      * @return array{imported: int, issues: list<array{row: int, message: string}>}
      */
-    public function import(UploadedFile $file, ?int $sectionId = null): array
+    public function import(UploadedFile $file, ?int $sectionId = null, ?int $departmentId = null): array
     {
         $path = $file->getPathname();
         if (! is_readable($path)) {
@@ -87,10 +87,10 @@ class StudentImporter
         }
 
         $imported = 0;
-        DB::transaction(function () use ($validRows, $sectionId, &$issues, &$imported): void {
+        DB::transaction(function () use ($validRows, $sectionId, $departmentId, &$issues, &$imported): void {
             foreach ($validRows as $row) {
                 try {
-                    DB::transaction(fn () => Student::create([...$row['data'], 'section_id' => $sectionId]));
+                    DB::transaction(fn () => Student::create([...$row['data'], 'section_id' => $sectionId, 'department_id' => $departmentId]));
                     $imported++;
                 } catch (UniqueConstraintViolationException $exception) {
                     $issues[] = [

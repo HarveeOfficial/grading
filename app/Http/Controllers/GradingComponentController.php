@@ -24,7 +24,7 @@ class GradingComponentController extends Controller
     public function store(SaveGradingComponentRequest $request, ClassRecord $classRecord, GradingPeriod $gradingPeriod): RedirectResponse
     {
         DB::transaction(function () use ($classRecord, $gradingPeriod, $request): void {
-            ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $this->lockGradingRecord($classRecord);
             $gradingPeriod->refresh()->gradingComponents()->create($request->validated());
         });
 
@@ -39,7 +39,7 @@ class GradingComponentController extends Controller
     public function update(SaveGradingComponentRequest $request, ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent): RedirectResponse
     {
         DB::transaction(function () use ($classRecord, $gradingComponent, $request): void {
-            ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $this->lockGradingRecord($classRecord);
             $gradingComponent->refresh()->update($request->validated());
         });
 
@@ -49,7 +49,7 @@ class GradingComponentController extends Controller
     public function destroy(ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent): RedirectResponse
     {
         DB::transaction(function () use ($classRecord, $gradingComponent): void {
-            ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $this->lockGradingRecord($classRecord);
             $component = $gradingComponent->refresh();
             $activityIds = DB::table('assessment_activities')->where('grading_component_id', $component->id)->select('id');
             $scoreIds = DB::table('student_scores')->whereIn('assessment_activity_id', $activityIds)->select('id');

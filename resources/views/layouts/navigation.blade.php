@@ -1,8 +1,10 @@
 @php
     $navigationItems = [
         ['label' => __('Dashboard'), 'url' => route('dashboard'), 'active' => request()->routeIs('dashboard'), 'visible' => true, 'icon' => 'M3 10.5 12 3l9 7.5M5.25 9.75V21h13.5V9.75M9 21v-7.5h6V21'],
+        ['label' => __('Departments'), 'url' => route('departments.index'), 'active' => request()->routeIs('departments.*'), 'visible' => Gate::allows('manage-departments'), 'icon' => 'M3 21h18M5 21V5l7-3 7 3v16M9 9h6M9 13h6'],
+        ['label' => __('Department admins'), 'url' => route('department-admins.index'), 'active' => request()->routeIs('department-admins.*'), 'visible' => Gate::allows('manage-departments'), 'icon' => 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0'],
         ['label' => __('Teachers'), 'url' => route('teachers.index'), 'active' => request()->routeIs('teachers.*'), 'visible' => Gate::allows('manage-teachers'), 'icon' => 'M15 19.5h6v-1.125a3.375 3.375 0 0 0-5.205-2.835M15 19.5H9m6 0v-1.125c0-1.023-.204-1.998-.573-2.888M9 19.5H3v-1.125a3.375 3.375 0 0 1 5.205-2.835M9 19.5v-1.125c0-1.023.204-1.998.573-2.888m0 0a4.5 4.5 0 0 1 4.854 0M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z'],
-        ['label' => __('Academics'), 'url' => route('academics.index', 'academic-years'), 'active' => request()->routeIs('academics.*'), 'visible' => Gate::allows('manage-academics'), 'icon' => 'M12 6.75c-2.25-1.5-5.25-1.5-8.25-.75v12c3-.75 6-.75 8.25.75m0-12c2.25-1.5 5.25-1.5 8.25-.75v12c-3-.75-6-.75-8.25.75m0-12v12'],
+        ['label' => __('Academics'), 'url' => route('academics.index', auth()->user()->isDepartmentAdmin() ? 'sections' : 'academic-years'), 'active' => request()->routeIs('academics.*'), 'visible' => Gate::allows('manage-academics'), 'icon' => 'M12 6.75c-2.25-1.5-5.25-1.5-8.25-.75v12c3-.75 6-.75 8.25.75m0-12c2.25-1.5 5.25-1.5 8.25-.75v12c-3-.75-6-.75-8.25.75m0-12v12'],
         ['label' => __('Students'), 'url' => route('students.index'), 'active' => request()->routeIs('students.*'), 'visible' => Gate::allows('manage-students'), 'icon' => 'M12 14.25a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM4.5 20.25a7.5 7.5 0 0 1 15 0'],
         ['label' => __('Class records'), 'url' => route('class-records.index'), 'active' => request()->routeIs('class-records.*'), 'visible' => Gate::allows('viewAny', App\Models\ClassRecord::class), 'icon' => 'M5.25 4.5h13.5v15h-13.5zM8.25 8.25h7.5m-7.5 3.75h7.5m-7.5 3.75h4.5'],
         ['label' => __('Profile'), 'url' => route('profile.edit'), 'active' => request()->routeIs('profile.*'), 'visible' => true, 'icon' => 'M12 12a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5ZM4.5 20.25a7.5 7.5 0 0 1 15 0'],
@@ -50,6 +52,9 @@
         <div class="min-w-0 px-3 py-1 lg:hidden lg:group-hover:block lg:group-focus-within:block">
             <p class="truncate text-sm font-semibold text-slate-800">{{ Auth::user()->name }}</p>
             <p class="truncate text-xs text-slate-500">{{ Auth::user()->email }}</p>
+            @if (Auth::user()->department)
+                <p class="mt-1 truncate text-xs font-medium text-indigo-600">{{ Auth::user()->department->name }}</p>
+            @endif
         </div>
         <form method="POST" action="{{ route('logout') }}">
             @csrf

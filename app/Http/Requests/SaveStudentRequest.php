@@ -28,7 +28,9 @@ class SaveStudentRequest extends FormRequest
     {
         $rules = self::studentFields();
         $rules['student_number'][] = Rule::unique(Student::class, 'student_number')->ignore($this->route('student'));
-        $rules['section_id'] = ['nullable', 'integer', Rule::exists('sections', 'id')];
+        $departmentId = $this->user()->isDepartmentAdmin() ? $this->user()->department_id : $this->input('department_id');
+        $rules['department_id'] = ['nullable', 'integer', Rule::exists('departments', 'id')];
+        $rules['section_id'] = ['nullable', 'integer', Rule::exists('sections', 'id')->where('department_id', $departmentId)];
         if ($this->isMethod('put') || $this->isMethod('patch')) {
             $rules['password'] = ['nullable', 'string', 'confirmed', Password::defaults(), function (string $attribute, mixed $value, Closure $fail): void {
                 if (! is_string($value)) {

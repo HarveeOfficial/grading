@@ -2,6 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\Course;
+use App\Models\Department;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -51,5 +53,14 @@ class UserFactory extends Factory
     public function teacher(): static
     {
         return $this->state(fn (array $attributes) => ['role' => User::ROLE_TEACHER]);
+    }
+
+    public function departmentAdmin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => User::ROLE_DEPARTMENT_ADMIN,
+            'department_id' => Department::factory(),
+            'course_id' => Course::factory(),
+        ]);
     }
 }

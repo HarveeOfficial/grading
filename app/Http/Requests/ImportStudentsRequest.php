@@ -25,7 +25,8 @@ class ImportStudentsRequest extends FormRequest
     {
         return [
             'file' => ['required', 'file', 'max:5120', 'extensions:csv,xlsx', 'mimes:csv,txt,xlsx'],
-            'section_id' => ['nullable', 'integer', Rule::exists('sections', 'id')],
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')],
+            'section_id' => ['nullable', 'integer', Rule::exists('sections', 'id')->where('department_id', $this->user()->isDepartmentAdmin() ? $this->user()->department_id : $this->input('department_id'))],
         ];
     }
 }

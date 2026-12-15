@@ -2,6 +2,7 @@
 
 use App\Models\ClassRecord;
 use App\Models\Course;
+use App\Models\Department;
 use App\Models\Section;
 use App\Models\Student;
 use App\Models\Subject;
@@ -9,10 +10,13 @@ use App\Models\User;
 use App\Models\YearLevel;
 
 test('teachers create their own class records with valid academic selections', function () {
-    $teacher = User::factory()->teacher()->create();
+    $department = Department::factory()->create();
+    $teacher = User::factory()->teacher()->create(['department_id' => $department->id]);
     $other = User::factory()->teacher()->create();
     $template = ClassRecord::factory()->make();
     $data = $template->only(['academic_year_id', 'semester_id', 'subject_id', 'section_id']);
+    $data['subject_id'] = Subject::factory()->create(['department_id' => $department->id])->id;
+    $data['section_id'] = Section::factory()->create(['department_id' => $department->id])->id;
     $data['teacher_id'] = $other->id;
 
     $this->actingAs($teacher)->get(route('class-records.create'))->assertOk();

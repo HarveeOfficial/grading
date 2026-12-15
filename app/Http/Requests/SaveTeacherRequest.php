@@ -16,7 +16,7 @@ class SaveTeacherRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->isAdministrator() ?? false;
+        return $this->user()?->can('manage-teachers') ?? false;
     }
 
     /**
@@ -27,6 +27,7 @@ class SaveTeacherRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')],
             'name' => ['required', 'string', 'max:255'],
             'email' => [
                 'required', 'string', 'lowercase', 'email', 'max:255',

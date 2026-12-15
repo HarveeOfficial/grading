@@ -16,7 +16,12 @@ class GradingTemplateController extends Controller
     {
         $classRecord->load([
             'subject',
-            'gradingTemplate.periods.gradingComponents.assessmentActivities' => fn ($query) => $query->withCount('scores'),
+            'gradingTemplate.periods.gradingComponents.assessmentActivities' => fn ($query) => $query->withCount(['scores' => fn ($query) => $query
+                ->when(! auth()->user()->isAdministrator(), fn ($query) => $query->whereIn('class_record_student_id', DB::table('class_record_students')
+                    ->join('students', 'students.id', '=', 'class_record_students.student_id')
+                    ->where('class_record_students.class_record_id', $classRecord->id)
+                    ->where('students.department_id', $classRecord->department_id)
+                    ->select('class_record_students.id')))]),
         ]);
 
         return view('grading.show', compact('classRecord'));
@@ -25,7 +30,7 @@ class GradingTemplateController extends Controller
     public function store(ClassRecord $classRecord): RedirectResponse
     {
         $created = DB::transaction(function () use ($classRecord): bool {
-            $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $record = $this->lockGradingRecord($classRecord);
             if ($record->gradingTemplate()->exists()) {
                 return false;
             }
@@ -50,7 +55,7 @@ class GradingTemplateController extends Controller
         ]);
 
         DB::transaction(function () use ($classRecord, $data): void {
-            $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $record = $this->lockGradingRecord($classRecord);
             /** @var GradingTemplate $template */
             $template = $record->gradingTemplate()->firstOrFail();
             $template->base_grade = $data['base_grade'];

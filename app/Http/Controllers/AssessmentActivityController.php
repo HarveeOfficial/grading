@@ -18,7 +18,7 @@ class AssessmentActivityController extends Controller
     public function store(SaveAssessmentActivityRequest $request, ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent): RedirectResponse
     {
         DB::transaction(function () use ($classRecord, $gradingComponent, $request): void {
-            ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $this->lockGradingRecord($classRecord);
             $activities = $gradingComponent->refresh()->assessmentActivities();
             $activities->create([
                 'name' => $request->validated('name'),
@@ -43,7 +43,7 @@ class AssessmentActivityController extends Controller
     public function update(SaveAssessmentActivityRequest $request, ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent, AssessmentActivity $assessmentActivity): RedirectResponse
     {
         DB::transaction(function () use ($classRecord, $gradingPeriod, $gradingComponent, $assessmentActivity, $request): void {
-            ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $this->lockGradingRecord($classRecord);
             $activity = AssessmentActivity::query()->where('grading_component_id', $gradingComponent->id)->findOrFail($assessmentActivity->id);
             $data = $request->validated();
             if (isset($data['grading_component_id'])) {
@@ -71,7 +71,7 @@ class AssessmentActivityController extends Controller
     public function destroy(ClassRecord $classRecord, GradingPeriod $gradingPeriod, GradingComponent $gradingComponent, AssessmentActivity $assessmentActivity): RedirectResponse
     {
         DB::transaction(function () use ($classRecord, $assessmentActivity): void {
-            ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            $this->lockGradingRecord($classRecord);
             $activity = $assessmentActivity->refresh();
             $scoreIds = DB::table('student_scores')->where('assessment_activity_id', $activity->id)->select('id');
             DB::table('score_changes')->whereIn('student_score_id', $scoreIds)->delete();

@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveAcademicCatalogRequest;
 use App\Models\AcademicYear;
+use App\Models\ClassRecord;
 use App\Models\Course;
+use App\Models\Department;
 use App\Models\Section;
 use App\Models\Semester;
 use App\Models\Subject;
@@ -63,6 +65,7 @@ class AcademicCatalogController extends Controller
 
     public function index(Request $request, string $catalog): View
     {
+        $this->authorizeCatalog($catalog);
         $definition = self::CATALOGS[$catalog];
         $search = $request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? null;
         $model = $definition['model'];
@@ -70,6 +73,12 @@ class AcademicCatalogController extends Controller
 
         if ($catalog === 'sections') {
             $query->with(['course', 'yearLevel']);
+            if ($request->user()->isDepartmentAdmin()) {
+                $query->where('department_id', $request->user()->department_id);
+            }
+        }
+        if ($catalog === 'subjects' && $request->user()->isDepartmentAdmin()) {
+            $query->where('department_id', $request->user()->department_id);
         }
 
         if ($search !== null && $search !== '') {
@@ -85,13 +94,16 @@ class AcademicCatalogController extends Controller
         return view('academics.index', [
             'catalog' => $catalog,
             'definition' => $definition,
-            'catalogs' => self::CATALOGS,
+            'catalogs' => $request->user()->isDepartmentAdmin()
+                ? array_intersect_key(self::CATALOGS, array_flip(['sections', 'subjects']))
+                : self::CATALOGS,
             'records' => $records,
         ]);
     }
 
     public function create(string $catalog): View
     {
+        $this->authorizeCatalog($catalog);
         $definition = self::CATALOGS[$catalog];
         $model = $definition['model'];
 
@@ -103,7 +115,14 @@ class AcademicCatalogController extends Controller
         $definition = self::CATALOGS[$catalog];
         $model = $definition['model'];
         $record = new $model;
-        $this->save($record, $request->validated(), $definition['unique']);
+        if (in_array($catalog, ['sections', 'subjects'], true) && $request->user()->isDepartmentAdmin()) {
+            $record->department_id = $request->user()->department_id;
+        }
+        $data = $request->validated();
+        if (in_array($catalog, ['sections', 'subjects'], true) && $request->user()->isDepartmentAdmin()) {
+            unset($data['department_id']);
+        }
+        $this->save($record, $data, $definition['unique']);
 
         return redirect()->route('academics.index', $catalog)->with('status', 'Record created.');
     }
@@ -115,7 +134,17 @@ class AcademicCatalogController extends Controller
 
     public function update(SaveAcademicCatalogRequest $request, string $catalog, int $record): RedirectResponse
     {
-        $this->save($this->find($catalog, $record), $request->validated(), self::CATALOGS[$catalog]['unique']);
+        $data = $request->validated();
+        if ($catalog === 'sections' && $request->user()->isDepartmentAdmin()) {
+            unset($data['department_id']);
+        }
+        $model = $this->find($catalog, $record);
+        if ($catalog === 'sections' && array_key_exists('department_id', $data)
+            && (string) $model->department_id !== (string) $data['department_id']
+            && ($model->students()->withTrashed()->exists() || ClassRecord::where('section_id', $model->id)->exists())) {
+            throw ValidationException::withMessages(['department_id' => 'A section with students or class records cannot be transferred.']);
+        }
+        $this->save($model, $data, self::CATALOGS[$catalog]['unique']);
 
         return redirect()->route('academics.index', $catalog)->with('status', 'Record updated.');
     }
@@ -142,9 +171,16 @@ class AcademicCatalogController extends Controller
 
     private function find(string $catalog, int $id): Model
     {
+        $this->authorizeCatalog($catalog);
+        abort_if($catalog === 'subjects' && auth()->user()->isDepartmentAdmin(), 403);
         $model = self::CATALOGS[$catalog]['model'];
 
-        return $model::query()->findOrFail($id);
+        $query = $model::query();
+        if ($catalog === 'sections' && auth()->user()->isDepartmentAdmin()) {
+            $query->where('department_id', auth()->user()->department_id);
+        }
+
+        return $query->findOrFail($id);
     }
 
     private function form(string $catalog, Model $record): View
@@ -154,12 +190,26 @@ class AcademicCatalogController extends Controller
             'year_level_id' => YearLevel::orderBy('name')->pluck('name', 'id'),
         ] : [];
 
+        $definition = self::CATALOGS[$catalog];
+        if (in_array($catalog, ['sections', 'subjects'], true) && auth()->user()->isAdministrator()) {
+            $definition['fields']['department_id'] = ['label' => 'Department', 'type' => 'select'];
+            $options['department_id'] = Department::orderBy('name')->pluck('name', 'id');
+        }
+
         return view('academics.form', [
             'catalog' => $catalog,
-            'definition' => self::CATALOGS[$catalog],
+            'definition' => $definition,
             'record' => $record,
             'options' => $options,
+            'sectionCourse' => $catalog === 'sections' && auth()->user()->isDepartmentAdmin()
+                ? ($record->exists ? $record->course : auth()->user()->course)
+                : null,
         ]);
+    }
+
+    private function authorizeCatalog(string $catalog): void
+    {
+        abort_unless(auth()->user()->isAdministrator() || (auth()->user()->isDepartmentAdmin() && in_array($catalog, ['sections', 'subjects'], true)), 403);
     }
 
     private function save(Model $record, array $data, string $uniqueField): void

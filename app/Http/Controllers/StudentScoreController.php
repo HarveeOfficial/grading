@@ -18,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -36,7 +37,7 @@ class StudentScoreController extends Controller
     {
         $classRecord->load(['subject', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->paginate(15)->withQueryString();
+        $students = $classRecord->studentsVisibleTo(auth()->user())->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->paginate(15)->withQueryString();
         $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students->getCollection(), $gradebook);
 
         return view('scores.summary', compact('classRecord', 'students', 'gradesByStudent'));
@@ -59,7 +60,7 @@ class StudentScoreController extends Controller
     {
         $classRecord->load(['subject', 'section.course', 'section.yearLevel', 'academicYear', 'semester', 'teacher', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
+        $students = $classRecord->studentsVisibleTo(auth()->user())->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
 
         return [
             'students' => $students,
@@ -71,11 +72,12 @@ class StudentScoreController extends Controller
     {
         $classRecord->load(['subject', 'section.course', 'section.yearLevel', 'academicYear', 'semester', 'teacher', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
+        $students = $classRecord->studentsVisibleTo(auth()->user())->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
         $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students, $gradebook);
         $scoreMap = StudentScore::query()
             ->join('class_record_students', 'class_record_students.id', '=', 'student_scores.class_record_student_id')
             ->where('class_record_students.class_record_id', $classRecord->id)
+            ->whereIn('class_record_students.student_id', $students->pluck('id'))
             ->select('student_scores.*', 'class_record_students.student_id')
             ->get()->keyBy(fn ($score) => $score->student_id.'-'.$score->assessment_activity_id);
         $spreadsheet = $exporter->record($classRecord, $periods, $students, $gradesByStudent, $scoreMap);
@@ -109,7 +111,7 @@ class StudentScoreController extends Controller
         $search = $request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? '';
         $classRecord->load(['subject', 'section.course', 'section.yearLevel', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()
+        $students = $classRecord->studentsVisibleTo($request->user())
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('students.student_number', 'like', '%'.$search.'%')
                 ->orWhere('students.first_name', 'like', '%'.$search.'%')
@@ -140,6 +142,7 @@ class StudentScoreController extends Controller
             ->join('grading_periods', 'grading_periods.id', '=', 'grading_components.grading_period_id')
             ->join('users', 'users.id', '=', 'score_changes.user_id')
             ->where('class_record_students.class_record_id', $classRecord->id)
+            ->when(! auth()->user()->isAdministrator(), fn ($query) => $query->where('students.department_id', $classRecord->department_id))
             ->select('score_changes.created_at', 'score_changes.old_value', 'score_changes.new_value', 'students.student_number', 'students.first_name', 'students.last_name', 'grading_periods.name as period_name', 'grading_components.name as component_name', 'assessment_activities.name as activity_name', 'users.name as user_name')
             ->orderByDesc('score_changes.id')->paginate(30);
 
@@ -151,6 +154,8 @@ class StudentScoreController extends Controller
         $value = $request->validated('score');
         $result = DB::transaction(function () use ($classRecord, $student, $assessmentActivity, $request, $value, $gradebook): array {
             $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            Gate::forUser($request->user()->fresh())->authorize('update', $record);
+            abort_unless($student->department_id === $record->department_id, 404);
             $activity = AssessmentActivity::query()->whereKey($assessmentActivity->id)
                 ->whereHas('component.period.template', fn ($query) => $query->where('class_record_id', $record->id))
                 ->firstOrFail();

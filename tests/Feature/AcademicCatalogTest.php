@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Course;
+use App\Models\Department;
 use App\Models\Section;
 use App\Models\User;
 use App\Models\YearLevel;
@@ -34,6 +35,9 @@ test('administrators can create, view, update, and delete catalog records', func
     string $changedValue
 ) {
     $admin = User::factory()->administrator()->create();
+    if ($catalog === 'subjects') {
+        $attributes['department_id'] = Department::factory()->create()->id;
+    }
 
     $this->actingAs($admin)->get(route('academics.index', $catalog))->assertOk();
     $this->actingAs($admin)->get(route('academics.create', $catalog))->assertOk();
@@ -67,7 +71,7 @@ test('academic year dates and subject units are validated without rounding', fun
         'name' => 'Invalid year', 'starts_on' => '2027-01-01', 'ends_on' => '2026-01-01',
     ])->assertSessionHasErrors('ends_on');
     $this->actingAs($admin)->post(route('academics.store', 'subjects'), [
-        'code' => 'IT101', 'title' => 'Computing', 'units' => '3.125',
+        'code' => 'IT101', 'title' => 'Computing', 'units' => '3.125', 'department_id' => Department::factory()->create()->id,
     ])->assertSessionHasErrors('units');
     $this->assertDatabaseCount('academic_years', 0);
     $this->assertDatabaseCount('subjects', 0);

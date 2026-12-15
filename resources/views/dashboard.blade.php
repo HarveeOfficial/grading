@@ -16,7 +16,7 @@
             $cards[] = [__('Students'), __('Manage students or import them from CSV.'), route('students.index'), 'bg-sky-600'];
         }
         if (Gate::allows('manage-academics')) {
-            $cards[] = [__('Academics'), __('Manage academic years, subjects and sections.'), route('academics.index', 'academic-years'), 'bg-emerald-600'];
+            $cards[] = [__('Academics'), __('Manage academic catalogs.'), route('academics.index', $user->isDepartmentAdmin() ? 'sections' : 'academic-years'), 'bg-emerald-600'];
         }
         if (Gate::allows('manage-teachers')) {
             $cards[] = [__('Teachers'), __('Approve and manage teacher accounts.'), route('teachers.index'), 'bg-amber-600'];
@@ -34,12 +34,17 @@
                             <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
                             @if ($user->isAdministrator())
                                 {{ __('Administrator') }}
+                            @elseif ($user->isDepartmentAdmin())
+                                {{ __('Department administrator') }}
                             @elseif ($user->isTeacher())
                                 {{ __('Teacher workspace') }}
                             @else
                                 {{ __('Account') }}
                             @endif
                         </p>
+                        @if ($user->department)
+                            <p class="mt-3 text-sm font-medium text-indigo-200">{{ $user->department->name }}</p>
+                        @endif
                         <h1 class="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">{{ __('Welcome back, :name', ['name' => $user->name]) }}</h1>
                         <p class="mt-3 max-w-xl text-sm leading-6 text-slate-300 sm:text-base">{{ __('Keep every class organized, record assessment scores, and review grades from one clear workspace.') }}</p>
                         @can('viewAny', App\Models\ClassRecord::class)
@@ -73,7 +78,7 @@
 
             @if ($user->role === null)
                 <p role="status" class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm font-medium text-amber-800">{{ __('Your account is awaiting approval by an administrator.') }}</p>
-            @elseif (! $user->isAdministrator() && ! $user->isTeacher())
+            @elseif (! $user->isAdministrator() && ! $user->isDepartmentAdmin() && ! $user->isTeacher())
                 <p role="alert" class="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm font-medium text-red-800">{{ __('Your account does not have an assigned role. Contact an administrator.') }}</p>
             @else
                 <section>

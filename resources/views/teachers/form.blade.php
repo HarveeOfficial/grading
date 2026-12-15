@@ -16,6 +16,12 @@
                     @if ($teacher->exists)
                         @method('PUT')
                     @endif
+                    @if (auth()->user()->isAdministrator())
+                        <x-department-select :departments="$departments" :selected="$teacher->department_id" />
+                        @if ($teacher->exists)
+                            <p class="text-sm text-slate-600">{{ __('Changing departments moves this teacher’s class records. Enrollments and scores are preserved, but students from other departments are hidden from department staff. Grading configuration is locked while those students remain enrolled; overall administrators and the students can still view their records.') }}</p>
+                        @endif
+                    @endif
                     <div>
                         <x-input-label for="name" :value="__('Name')" />
                         <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name', $teacher->name)" required autofocus />

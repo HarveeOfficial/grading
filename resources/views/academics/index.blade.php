@@ -40,7 +40,9 @@
                                     @foreach ($definition['fields'] as $field)
                                         <th scope="col" class="px-3 py-3">{{ __($field['label']) }}</th>
                                     @endforeach
-                                    <th scope="col" class="px-3 py-3">{{ __('Actions') }}</th>
+                                    @if ($catalog !== 'subjects' || ! auth()->user()->isDepartmentAdmin())
+                                        <th scope="col" class="px-3 py-3">{{ __('Actions') }}</th>
+                                    @endif
                                 </tr>
                             </thead>
                             <tbody>
@@ -49,19 +51,21 @@
                                         @foreach ($definition['fields'] as $name => $field)
                                             <td class="px-3 py-3">{{ isset($field['relation']) ? $record->{$field['relation']}?->name : $record->{$name} }}</td>
                                         @endforeach
-                                        <td class="px-3 py-3">
-                                            <div class="flex items-center gap-4">
-                                                <a href="{{ route('academics.edit', [$catalog, $record->id]) }}" class="text-indigo-700 underline">{{ __('Edit') }}</a>
-                                                <form method="POST" action="{{ route('academics.destroy', [$catalog, $record->id]) }}" data-confirm="{{ __('Delete this record?') }}" data-sweet-confirm data-confirm-button="{{ __('Delete') }}" data-cancel-button="{{ __('Cancel') }}" onsubmit="return confirm(this.dataset.confirm)">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="text-red-700 underline">{{ __('Delete') }}</button>
-                                                </form>
-                                            </div>
-                                        </td>
+                                        @if ($catalog !== 'subjects' || ! auth()->user()->isDepartmentAdmin())
+                                            <td class="px-3 py-3">
+                                                <div class="flex items-center gap-4">
+                                                    <a href="{{ route('academics.edit', [$catalog, $record->id]) }}" class="text-indigo-700 underline">{{ __('Edit') }}</a>
+                                                    <form method="POST" action="{{ route('academics.destroy', [$catalog, $record->id]) }}" data-confirm="{{ __('Delete this record?') }}" data-sweet-confirm data-confirm-button="{{ __('Delete') }}" data-cancel-button="{{ __('Cancel') }}" onsubmit="return confirm(this.dataset.confirm)">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="text-red-700 underline">{{ __('Delete') }}</button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        @endif
                                     </tr>
                                 @empty
-                                    <tr><td colspan="{{ count($definition['fields']) + 1 }}" class="px-3 py-6 text-gray-500">{{ __('No records found.') }}</td></tr>
+                                    <tr><td colspan="{{ count($definition['fields']) + (int) ($catalog !== 'subjects' || ! auth()->user()->isDepartmentAdmin()) }}" class="px-3 py-6 text-gray-500">{{ __('No records found.') }}</td></tr>
                                 @endforelse
                             </tbody>
                         </table>

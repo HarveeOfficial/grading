@@ -132,7 +132,7 @@
                                     x-show="activeComponents['{{ $periodName }}'] === {{ $component->id }}" class="space-y-3">
                                     <div class="flex flex-wrap items-baseline justify-between gap-2">
                                         <h4 class="font-semibold">{{ $component->name }} <span class="font-normal text-gray-500">({{ $displayNumber((float) $component->weight) }}%)</span></h4>
-                                        @can('update', $classRecord)
+                                        @can('updateGrading', $classRecord)
                                             <details @if (old('activity_component') == $component->id) open @endif>
                                                 <summary class="cursor-pointer text-sm font-medium text-indigo-700">{{ __('+ Add activity') }}</summary>
                                                 <form method="POST" action="{{ route('scores.activities.store', [$classRecord, $period, $component]) }}" data-activity-form class="mt-3 space-y-3">

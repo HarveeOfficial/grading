@@ -10,6 +10,9 @@
                     @if ($student->exists)
                         @method('PUT')
                     @endif
+                    @if (auth()->user()->isAdministrator())
+                        <x-department-select :departments="$departments" :selected="$student->department_id" />
+                    @endif
                     @foreach (['student_number' => __('Student number'), 'first_name' => __('First name'), 'middle_name' => __('Middle name'), 'last_name' => __('Last name')] as $name => $label)
                         @php($oldValue = old($name, $student->{$name}))
                         <div>

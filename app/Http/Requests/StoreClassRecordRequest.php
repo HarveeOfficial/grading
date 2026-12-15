@@ -3,8 +3,10 @@
 namespace App\Http\Requests;
 
 use App\Models\ClassRecord;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreClassRecordRequest extends FormRequest
 {
@@ -13,7 +15,7 @@ class StoreClassRecordRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can('create', ClassRecord::class) ?? false;
+        return $this->user()?->department_id !== null && ($this->user()?->can('create', ClassRecord::class) ?? false);
     }
 
     /**
@@ -26,8 +28,11 @@ class StoreClassRecordRequest extends FormRequest
         return [
             'academic_year_id' => ['required', 'integer', 'exists:academic_years,id'],
             'semester_id' => ['required', 'integer', 'exists:semesters,id'],
-            'subject_id' => ['required', 'integer', 'exists:subjects,id'],
-            'section_id' => ['required', 'integer', 'exists:sections,id'],
+            'subject_id' => ['required', 'integer', Rule::exists('subjects', 'id')->where('department_id', $this->user()->department_id)],
+            'section_id' => ['required', 'integer', Rule::exists('sections', 'id')->where('department_id', $this->user()->department_id)],
+            'teacher_id' => $this->user()->isDepartmentAdmin()
+                ? ['required', 'integer', Rule::exists('users', 'id')->where('department_id', $this->user()->department_id)->where('role', User::ROLE_TEACHER)]
+                : ['nullable'],
         ];
     }
 }

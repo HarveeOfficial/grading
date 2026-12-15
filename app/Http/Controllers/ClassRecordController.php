@@ -10,6 +10,7 @@ use App\Models\Semester;
 use App\Models\Student;
 use App\Models\StudentScore;
 use App\Models\Subject;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,8 @@ class ClassRecordController extends Controller
         $search = $filters['search'] ?? null;
         $records = ClassRecord::query()
             ->with(['teacher', 'academicYear', 'semester', 'subject', 'section.course', 'section.yearLevel'])
-            ->when(! $request->user()->isAdministrator(), fn ($query) => $query->where('teacher_id', $request->user()->id))
+            ->when($request->user()->isDepartmentAdmin(), fn ($query) => $query->where('class_records.department_id', $request->user()->department_id)->whereHas('teacher', fn ($query) => $query->where('department_id', $request->user()->department_id)))
+            ->when($request->user()->isTeacher(), fn ($query) => $query->where('teacher_id', $request->user()->id)->where('class_records.department_id', $request->user()->department_id))
             ->when($search !== null && $search !== '', fn ($query) => $query->whereHas('subject', fn ($query) => $query
                 ->where(fn ($query) => $query->where('code', 'like', '%'.$search.'%')
                     ->orWhere('title', 'like', '%'.$search.'%'))))
@@ -45,16 +47,17 @@ class ClassRecordController extends Controller
             ->join('courses', 'courses.id', '=', 'sections.course_id')
             ->join('year_levels', 'year_levels.id', '=', 'sections.year_level_id')
             ->select('class_records.*')
-            ->withCount('students')
+            ->withCount(['students' => fn ($query) => $query->when(! $request->user()->isAdministrator(), fn ($query) => $query->where('students.department_id', $request->user()->department_id))])
             ->orderBy('courses.code')
             ->orderBy('year_levels.name')
             ->orderBy('sections.name')
             ->orderBy('class_records.id')
             ->paginate(20)->withQueryString();
         $subjects = Subject::query()
-            ->when(! $request->user()->isAdministrator(), fn ($query) => $query->whereIn('id', ClassRecord::query()
-                ->where('teacher_id', $request->user()->id)
+            ->when($request->user()->isTeacher(), fn ($query) => $query->whereIn('id', ClassRecord::query()
+                ->where('teacher_id', $request->user()->id)->where('department_id', $request->user()->department_id)
                 ->select('subject_id')))
+            ->when($request->user()->isDepartmentAdmin(), fn ($query) => $query->whereIn('id', ClassRecord::query()->where('department_id', $request->user()->department_id)->whereHas('teacher', fn ($query) => $query->where('department_id', $request->user()->department_id))->select('subject_id')))
             ->orderBy('code')
             ->get();
 
@@ -75,17 +78,35 @@ class ClassRecordController extends Controller
         return view('class-records.create', [
             'years' => AcademicYear::orderBy('name')->get(),
             'semesters' => Semester::orderBy('name')->get(),
-            'subjects' => Subject::orderBy('code')->get(),
+            'subjects' => Subject::where('department_id', auth()->user()->department_id)->when(
+                auth()->user()->department_id === null,
+                fn ($query) => $query->whereRaw('1 = 0')
+            )->orderBy('code')->get(),
             'sections' => Section::orderedForSelection(),
+            'teachers' => auth()->user()->isDepartmentAdmin() ? User::where('role', User::ROLE_TEACHER)->where('department_id', auth()->user()->department_id)->orderBy('name')->get() : collect(),
         ]);
     }
 
     public function store(StoreClassRecordRequest $request): RedirectResponse
     {
-        $record = new ClassRecord($request->validated());
-        $record->teacher_id = $request->user()->id;
         try {
-            $record->save();
+            $record = DB::transaction(function () use ($request): ClassRecord {
+                $teacherId = $request->user()->isDepartmentAdmin() ? $request->validated('teacher_id') : $request->user()->id;
+                $teacher = User::query()->lockForUpdate()->findOrFail($teacherId);
+                if (! $teacher->isTeacher() || $teacher->department_id !== $request->user()->department_id
+                    || ! Section::query()->whereKey($request->validated('section_id'))->where('department_id', $teacher->department_id)->exists()) {
+                    throw ValidationException::withMessages(['section_id' => 'The teacher and section must belong to your department.']);
+                }
+                if (! Subject::query()->whereKey($request->validated('subject_id'))->where('department_id', $teacher->department_id)->lockForUpdate()->exists()) {
+                    throw ValidationException::withMessages(['subject_id' => 'The selected subject must belong to your department.']);
+                }
+                $record = new ClassRecord($request->validated());
+                $record->teacher_id = $teacher->id;
+                $record->department_id = $teacher->department_id;
+                $record->save();
+
+                return $record;
+            });
         } catch (UniqueConstraintViolationException $exception) {
             throw ValidationException::withMessages([
                 'section_id' => 'You already have a class record for this subject, section, year, and semester.',
@@ -100,7 +121,7 @@ class ClassRecordController extends Controller
         Gate::authorize('view', $classRecord);
         $search = $request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? '';
         $classRecord->load(['teacher', 'academicYear', 'semester', 'subject', 'section.course', 'section.yearLevel']);
-        $students = $classRecord->students()
+        $students = $classRecord->studentsVisibleTo($request->user())
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('students.student_number', 'like', '%'.$search.'%')
                 ->orWhere('students.first_name', 'like', '%'.$search.'%')
@@ -119,7 +140,9 @@ class ClassRecordController extends Controller
 
         DB::transaction(function () use ($classRecord, $data): void {
             $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            Gate::forUser(auth()->user()->fresh())->authorize('update', $record);
             $student = Student::query()->where('section_id', $record->section_id)
+                ->where('department_id', $record->department_id)
                 ->where('student_number', $data['student_number'])->lockForUpdate()->first();
             if ($student === null) {
                 throw ValidationException::withMessages(['student_number' => 'No active student with this number is assigned to this section.']);
@@ -138,7 +161,9 @@ class ClassRecordController extends Controller
         Gate::authorize('update', $classRecord);
         $count = DB::transaction(function () use ($classRecord): int {
             $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            Gate::forUser(auth()->user()->fresh())->authorize('update', $record);
             $ids = Student::query()->where('section_id', $record->section_id)
+                ->where('department_id', $record->department_id)
                 ->lockForUpdate()->pluck('id');
             $enrolled = $record->students()->pluck('students.id');
             $newIds = $ids->diff($enrolled)->values()->all();
@@ -155,6 +180,8 @@ class ClassRecordController extends Controller
         Gate::authorize('update', $classRecord);
         DB::transaction(function () use ($classRecord, $student): void {
             $record = ClassRecord::query()->lockForUpdate()->findOrFail($classRecord->id);
+            Gate::forUser(auth()->user()->fresh())->authorize('update', $record);
+            abort_unless($student->department_id === $record->department_id, 404);
             $enrollment = DB::table('class_record_students')->where('class_record_id', $record->id)
                 ->where('student_id', $student->id)->first();
             abort_if($enrollment === null, 404);

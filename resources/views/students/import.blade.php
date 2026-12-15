@@ -8,6 +8,9 @@
                 <p class="text-sm text-gray-700">{{ __('Use the first worksheet only; format student numbers as text to preserve leading zeroes. Middle names may be blank. Maximum: 2,000 rows and 5 MB. Existing numbers, including archived students, are skipped and reported.') }}</p>
                 <form method="POST" action="{{ route('students.import.store') }}" enctype="multipart/form-data" class="space-y-4">
                     @csrf
+                    @if (auth()->user()->isAdministrator())
+                        <x-department-select :departments="$departments" />
+                    @endif
                     <div>
                         <x-input-label for="file" :value="__('CSV or Excel file')" />
                         <input id="file" name="file" type="file" accept=".csv,.xlsx" required class="mt-1 block w-full text-sm text-gray-700" />
