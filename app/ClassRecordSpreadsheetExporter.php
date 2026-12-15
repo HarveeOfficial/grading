@@ -68,22 +68,70 @@ class ClassRecordSpreadsheetExporter
         array_push($header, 'Overall', 'Remarks');
 
         $rows = [];
+        $formulaRows = [];
+        $baseGrade = (float) ($classRecord->gradingTemplate?->base_grade ?? 50);
         foreach ($students as $student) {
             $grades = $gradesByStudent[$student->id];
             $row = [$student->student_number, $student->last_name, $student->first_name];
+            $formulaRow = [];
+            $studentGradeColumns = [];
             foreach ($periods as $period) {
                 $periodGrades = $grades['periods'][$period->name] ?? null;
+                $periodWeightedColumns = [];
                 foreach ($period->gradingComponents as $component) {
+                    $rawActivityCells = [];
+                    $maximums = [];
                     foreach ($component->assessmentActivities as $activity) {
                         $row[] = $format($scoreMap->get($student->id.'-'.$activity->id)?->value);
+                        $activityColumn = Coordinate::stringFromColumnIndex(count($row));
+                        if ($activity->include_in_raw) {
+                            $rawActivityCells[] = $activityColumn.'{row}';
+                        }
+                        if ($activity->include_in_maximum) {
+                            $maximums[] = (float) $activity->maximum;
+                        }
                     }
                     $result = $periodGrades['components'][$component->id] ?? [];
+                    $rawColumn = count($row) + 1;
+                    $maximumColumn = $rawColumn + 1;
+                    $weightedColumn = $rawColumn + 2;
                     array_push($row, $format($result['raw'] ?? null), $format($result['maximum'] ?? null), $format($result['weighted'] ?? null));
+                    if (is_numeric($result['raw'] ?? null) && is_numeric($result['maximum'] ?? null) && is_numeric($result['weighted'] ?? null)) {
+                        $rawFormula = $rawActivityCells === [] ? '=0' : '=SUM('.implode(',', $rawActivityCells).')';
+                        $maximumFormula = '=SUM('.implode(',', array_map(fn (float $maximum): string => $this->trimNumber($maximum), $maximums)).')';
+
+                        $formulaRow[$rawColumn] = $rawFormula;
+                        $formulaRow[$maximumColumn] = $maximumFormula;
+                        $formulaRow[$weightedColumn] = '='.Coordinate::stringFromColumnIndex($rawColumn).'{row}/'.Coordinate::stringFromColumnIndex($maximumColumn).'{row}*'.$this->trimNumber((float) $component->weight);
+                        $periodWeightedColumns[] = $weightedColumn;
+                    }
                 }
+                $gradeColumn = count($row) + 1;
                 $row[] = $periodGrades === null ? '' : ($periodGrades['grade'] === null ? $periodGrades['status'] : $format($periodGrades['grade']));
+                if (is_numeric($periodGrades['grade'] ?? null)) {
+                    $weightedCells = array_map(
+                        fn (int $column): string => Coordinate::stringFromColumnIndex($column).'{row}',
+                        $periodWeightedColumns
+                    );
+                    $formulaRow[$gradeColumn] = '=('
+                        .implode('+', $weightedCells)
+                        .')/2+'.$this->trimNumber($baseGrade);
+                }
+                $studentGradeColumns[] = $gradeColumn;
             }
+            $overallColumn = count($row) + 1;
             array_push($row, $format($grades['overall']['grade']), $grades['overall']['remark']);
+            if (is_numeric($grades['overall']['grade'])) {
+                $periodGradeCells = array_map(
+                    fn (int $column): string => Coordinate::stringFromColumnIndex($column).'{row}',
+                    $studentGradeColumns
+                );
+                $formulaRow[$overallColumn] = '=('
+                    .implode('+', $periodGradeCells)
+                    .')/2';
+            }
             $rows[] = $row;
+            $formulaRows[] = $formulaRow;
         }
 
         $spreadsheet = $this->newWorkbook();
@@ -92,7 +140,7 @@ class ClassRecordSpreadsheetExporter
         $periodRow = $this->writeHeaderBlock($sheet, $classRecord, 'Class Record', count($header));
         $componentRow = $periodRow + 1;
         $headerRow = $periodRow + 2;
-        $lastRow = $this->writeTable($sheet, $headerRow, $header, $rows, $gradeColumns);
+        $lastRow = $this->writeTable($sheet, $headerRow, $header, $rows, $gradeColumns, $formulaRows);
         $lastColumn = Coordinate::stringFromColumnIndex(count($header));
 
         $sheet->getStyle("A{$periodRow}:{$lastColumn}{$headerRow}")->applyFromArray([
@@ -200,8 +248,9 @@ class ClassRecordSpreadsheetExporter
      * @param  list<string>  $header
      * @param  list<list<mixed>>  $rows
      * @param  list<int>  $gradeColumns  1-based column numbers that may contain grade statuses
+     * @param  list<array<int, string>>  $formulaRows  1-based columns mapped to formulas using a {row} placeholder
      */
-    private function writeTable(Worksheet $sheet, int $headerRow, array $header, array $rows, array $gradeColumns): int
+    private function writeTable(Worksheet $sheet, int $headerRow, array $header, array $rows, array $gradeColumns, array $formulaRows): int
     {
         $columnCount = count($header);
         $lastColumn = Coordinate::stringFromColumnIndex($columnCount);
@@ -223,6 +272,12 @@ class ClassRecordSpreadsheetExporter
             foreach ($row as $colIndex => $value) {
                 $column = Coordinate::stringFromColumnIndex($colIndex + 1);
                 $cell = "{$column}{$rowNumber}";
+                $formula = $formulaRows[$rowIndex][$colIndex + 1] ?? null;
+                if ($formula !== null) {
+                    $sheet->setCellValue($cell, str_replace('{row}', (string) $rowNumber, $formula));
+
+                    continue;
+                }
                 if (is_int($value) || is_float($value)) {
                     $sheet->setCellValue($cell, $value);
                 } else {

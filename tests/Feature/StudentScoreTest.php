@@ -433,8 +433,12 @@ test('the full class record groups activities and component totals by grading pe
         ->and($sheet->getCell('A12')->getValue())->toBe($student->student_number)
         ->and($sheet->getCell('D12')->getValue())->toEqual(5)
         ->and($sheet->getCell('E12')->getValue())->toBeNull()
-        ->and($sheet->getCell('F12')->getValue())->toEqual(5)
-        ->and($sheet->getCell('G12')->getValue())->toEqual(30)
+        ->and($sheet->getCell('F12')->getValue())->toBe('=SUM(D12,E12)')
+        ->and($sheet->getCell('F12')->getCalculatedValue())->toEqual(5)
+        ->and($sheet->getCell('G12')->getValue())->toBe('=SUM(10,20)')
+        ->and($sheet->getCell('G12')->getCalculatedValue())->toEqual(30)
+        ->and($sheet->getCell('H12')->getValue())->toBe('=F12/G12*30')
+        ->and($sheet->getCell('H12')->getCalculatedValue())->toEqual(5)
         ->and($sheet->getCell('E12')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('FEF9C3')
         ->and($sheet->getCell('F12')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('FEF3C7')
         ->and($sheet->getCell('I10')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('DCFCE7')
@@ -442,6 +446,34 @@ test('the full class record groups activities and component totals by grading pe
         ->and($sheet->getFreezePane())->toBe('D12')
         ->and($sheet->getAutoFilter()->getRange())->toBe('A11:S11')
         ->and($sheet->getColumnDimension('D')->getWidth())->toBeLessThan(20);
+});
+
+test('the full class record exports live formulas for period and overall grades', function () {
+    extract(scoreFixture());
+    $secondMidtermComponent = GradingComponent::factory()->create([
+        'grading_period_id' => $midterm->id,
+        'name' => 'Projects',
+        'weight' => 20,
+    ]);
+    $secondMidtermActivity = AssessmentActivity::factory()->create([
+        'grading_component_id' => $secondMidtermComponent->id,
+        'name' => 'Project 1',
+        'maximum' => 10,
+    ]);
+
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '8'])->assertOk();
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $secondMidtermActivity]), ['score' => '7'])->assertOk();
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $finalActivity]), ['score' => '9'])->assertOk();
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.export', $record))->assertOk();
+    $sheet = loadExportedSheet($response->streamedContent());
+
+    expect($sheet->getCell('L12')->getValue())->toBe('=(G12+K12)/2+50')
+        ->and($sheet->getCell('L12')->getCalculatedValue())->toEqual(69)
+        ->and($sheet->getCell('Q12')->getValue())->toBe('=(P12)/2+50')
+        ->and($sheet->getCell('Q12')->getCalculatedValue())->toEqual(63.5)
+        ->and($sheet->getCell('R12')->getValue())->toBe('=(L12+Q12)/2')
+        ->and($sheet->getCell('R12')->getCalculatedValue())->toEqual(66.25);
 });
 
 test('the full class record exports when no grading periods or students exist', function () {
