@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header">
+    <x-slot name="header" class="w-full">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <h2 class="text-xl font-semibold text-gray-800">{{ __('Students') }}</h2>
             <div class="flex flex-wrap gap-3">
@@ -9,7 +9,7 @@
         </div>
     </x-slot>
     <div class="py-12">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="w-full px-4 sm:px-6 lg:px-8">
             @if (session('status'))
                 <p role="status" class="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
             @endif
@@ -63,7 +63,7 @@
                                         @else
                                             <div class="flex items-center gap-4">
                                                 <a href="{{ route('students.edit', $student) }}" class="text-indigo-700 underline">{{ __('Edit') }}</a>
-                                                <form method="POST" action="{{ route('students.destroy', $student) }}" onsubmit="return confirm('{{ __('Archive this student?') }}')">
+                                                <form method="POST" action="{{ route('students.destroy', $student) }}" data-confirm="{{ __('Archive this student?') }}" data-sweet-confirm data-confirm-button="{{ __('Archive') }}" data-cancel-button="{{ __('Cancel') }}" onsubmit="return confirm(this.dataset.confirm)">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="text-red-700 underline">{{ __('Archive') }}</button>

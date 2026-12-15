@@ -2,6 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+.swal2-html-container.delete-confirmation-message {
+    white-space: pre-line;
+}
+
 @layer base {
     body {
         @apply bg-slate-50 text-slate-800;

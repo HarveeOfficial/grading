@@ -98,6 +98,33 @@ test('teachers create edit and delete components and activities', function () {
     $this->assertDatabaseMissing('assessment_activities', ['id' => $remaining->id]);
 });
 
+test('delete confirmations identify components and activities and their score records', function () {
+    $component = GradingComponent::factory()->create(['name' => 'Teacher\'s "Quizzes"']);
+    $period = $component->period;
+    $record = $period->template->classRecord;
+    $activity = AssessmentActivity::factory()->create(['grading_component_id' => $component->id, 'name' => 'Quiz <1>']);
+    $emptyActivity = AssessmentActivity::factory()->create(['grading_component_id' => $component->id, 'name' => 'Empty quiz']);
+    $emptyComponent = GradingComponent::factory()->create(['grading_period_id' => $period->id, 'name' => 'Empty component']);
+    StudentScore::factory()->create(['assessment_activity_id' => $activity->id, 'value' => 0]);
+    StudentScore::factory()->create(['assessment_activity_id' => $activity->id, 'value' => null]);
+
+    $periodName = $period->name === 'midterm' ? 'Midterm' : 'Final';
+    $warning = 'This cannot be undone. Counts reflect when this page was loaded.';
+    $componentMessage = "Permanently delete component \"{$component->name}\" ($periodName)?\n\n"
+        ."2 activities will be deleted.\n2 score records and their history will be deleted.\n\n$warning";
+    $activityMessage = "Permanently delete activity \"{$activity->name}\" in component \"{$component->name}\" ($periodName)?\n\n"
+        ."2 score records and their history will be deleted.\n\n$warning";
+    $emptyActivityMessage = "Permanently delete activity \"{$emptyActivity->name}\" in component \"{$component->name}\" ($periodName)?\n\n"
+        ."No score records.\n\n$warning";
+    $emptyComponentMessage = "Permanently delete component \"{$emptyComponent->name}\" ($periodName)?\n\n"
+        ."No activities.\nNo score records.\n\n$warning";
+
+    $response = $this->actingAs($record->teacher)->get(route('grading.show', $record))->assertOk();
+    foreach ([$componentMessage, $activityMessage, $emptyActivityMessage, $emptyComponentMessage] as $message) {
+        $response->assertSee('data-confirm="'.e($message).'"', false);
+    }
+});
+
 test('moving an activity keeps scores and history and recalculates both components', function () {
     $component = GradingComponent::factory()->create(['name' => 'Quizzes']);
     $period = $component->period;

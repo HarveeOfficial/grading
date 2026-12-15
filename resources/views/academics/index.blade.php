@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header">
+    <x-slot name="header" class="w-full">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <h2 class="text-xl font-semibold leading-tight text-gray-800">{{ __($definition['label']) }}</h2>
             <a href="{{ route('academics.create', $catalog) }}" class="rounded-md bg-gray-800 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-700">{{ __('Add record') }}</a>
@@ -7,7 +7,7 @@
     </x-slot>
 
     <div class="py-12">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="w-full px-4 sm:px-6 lg:px-8">
             <nav aria-label="{{ __('Academic catalogs') }}" class="mb-5 flex flex-wrap gap-2">
                 @foreach ($catalogs as $key => $item)
                     <a href="{{ route('academics.index', $key) }}" @if ($key === $catalog) aria-current="page" @endif
@@ -52,7 +52,7 @@
                                         <td class="px-3 py-3">
                                             <div class="flex items-center gap-4">
                                                 <a href="{{ route('academics.edit', [$catalog, $record->id]) }}" class="text-indigo-700 underline">{{ __('Edit') }}</a>
-                                                <form method="POST" action="{{ route('academics.destroy', [$catalog, $record->id]) }}" onsubmit="return confirm('{{ __('Delete this record?') }}')">
+                                                <form method="POST" action="{{ route('academics.destroy', [$catalog, $record->id]) }}" data-confirm="{{ __('Delete this record?') }}" data-sweet-confirm data-confirm-button="{{ __('Delete') }}" data-cancel-button="{{ __('Cancel') }}" onsubmit="return confirm(this.dataset.confirm)">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="text-red-700 underline">{{ __('Delete') }}</button>

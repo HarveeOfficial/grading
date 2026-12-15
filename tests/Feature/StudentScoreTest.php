@@ -8,6 +8,20 @@ use App\Models\GradingTemplate;
 use App\Models\Student;
 use App\Models\StudentScore;
 use App\Models\User;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
+function loadExportedSheet(string $contents): Worksheet
+{
+    $path = tempnam(sys_get_temp_dir(), 'xlsx');
+    file_put_contents($path, $contents);
+
+    try {
+        return (new Xlsx)->load($path)->getActiveSheet();
+    } finally {
+        unlink($path);
+    }
+}
 
 function scoreFixture(): array
 {
@@ -341,28 +355,118 @@ test('the class grading base applies to both period grades and their overall ave
     $this->actingAs($record->teacher)->get(route('scores.excel', $record))->assertOk()->assertDontSee('data-student-summary', false);
 });
 
-test('the grade summary exports as csv with grades and remarks', function () {
+test('the grade summary xlsx export is no longer available', function () {
     extract(scoreFixture());
-    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5']);
 
-    $response = $this->actingAs($record->teacher)->get(route('scores.summary.export', $record))->assertOk();
-    $csv = $response->streamedContent();
-
-    expect($response->headers->get('content-type'))->toContain('text/csv')
-        ->and($csv)->toContain('Overall', 'Exceptions', 'Remarks', 'Final: Missing score(s).')
-        ->toContain($student->student_number);
+    $this->actingAs($record->teacher)
+        ->get('/class-records/'.$record->id.'/scores/summary/export')
+        ->assertStatus(405);
 });
 
-test('the full class record exports every activity score with component totals', function () {
+test('the grade summary offers pdf export and downloads a real pdf', function () {
     extract(scoreFixture());
+
+    $this->actingAs($record->teacher)->get(route('scores.summary', $record))
+        ->assertOk()
+        ->assertDontSee('Export summary (XLSX)')
+        ->assertSee(route('scores.export', $record))
+        ->assertSee('Export summary (PDF)')
+        ->assertSee(route('scores.summary.pdf', $record));
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.summary.pdf', $record))
+        ->assertOk()
+        ->assertDownload();
+
+    expect($response->headers->get('content-type'))->toContain('application/pdf')
+        ->and(substr($response->getContent(), 0, 5))->toBe('%PDF-');
+});
+
+test('the pdf grade report shows only the requested grades for each student', function () {
+    extract(scoreFixture());
+    $record->load(['subject', 'section.course', 'section.yearLevel', 'academicYear', 'semester', 'teacher']);
+    $grades = [
+        'periods' => [
+            'midterm' => ['grade' => 80.5, 'status' => 'Complete', 'missing' => false],
+            'final' => ['grade' => null, 'status' => 'Not configured', 'missing' => true],
+        ],
+        'overall' => ['grade' => null, 'remark' => 'Not configured', 'missing' => true],
+    ];
+
+    $this->view('scores.summary-pdf', [
+        'classRecord' => $record,
+        'students' => collect([$student]),
+        'gradesByStudent' => [$student->id => $grades],
+    ])->assertSeeInOrder(['ID No.', 'Name', 'Course', 'Midterm', 'Final', 'Final Grade'])
+        ->assertSee($student->student_number)
+        ->assertSee($student->last_name)
+        ->assertSee('80.5')
+        ->assertSee('Not configured')
+        ->assertDontSee('Missing score(s).')
+        ->assertDontSee('Remarks')
+        ->assertDontSee('Prelim');
+});
+
+test('the full class record groups activities and component totals by grading period', function () {
+    extract(scoreFixture());
+    $secondActivity = AssessmentActivity::factory()->create(['grading_component_id' => $midComponent->id, 'name' => 'Quiz 2', 'maximum' => 20]);
+    $emptyComponent = GradingComponent::factory()->create(['grading_period_id' => $midterm->id, 'name' => 'Projects', 'weight' => 20]);
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5']);
 
     $response = $this->actingAs($record->teacher)->get(route('scores.export', $record))->assertOk();
-    $lines = explode("\n", trim($response->streamedContent()));
+    expect($response->headers->get('content-type'))->toContain('spreadsheetml');
 
-    expect($lines)->toHaveCount(2)
-        ->and($lines[0])->toContain($midActivity->name, 'Raw', 'Weighted', 'Midterm Grade', 'Final Exception', 'Overall')
-        ->and($lines[1])->toContain($student->student_number, '5', 'Missing score(s).');
+    $sheet = loadExportedSheet($response->streamedContent());
+    expect($sheet->getCell('A9')->getValue())->toBe('Profile details')
+        ->and($sheet->getCell('D9')->getValue())->toBe('Midterm')
+        ->and($sheet->getCell('M9')->getValue())->toBe('Final')
+        ->and($sheet->getCell('D10')->getValue())->toBe('Quizzes')
+        ->and($sheet->getCell('I10')->getValue())->toBe($emptyComponent->name)
+        ->and($sheet->getCell('M10')->getValue())->toBe('Exam')
+        ->and($sheet->getCell('L10')->getValue())->toBe('Period result')
+        ->and($sheet->getCell('R9')->getValue())->toBe('Overall results')
+        ->and($sheet->getCell('D11')->getValue())->toBe("Quiz 1\n(/10)")
+        ->and($sheet->getCell('E11')->getValue())->toBe($secondActivity->name."\n(/20)")
+        ->and($sheet->getCell('F11')->getValue())->toBe('Raw')
+        ->and($sheet->getCell('H11')->getValue())->toBe("Weighted\n(30%)")
+        ->and($sheet->getCell('L11')->getValue())->toBe('Midterm Grade')
+        ->and($sheet->getCell('R11')->getValue())->toBe('Overall')
+        ->and($sheet->getCell('A12')->getValue())->toBe($student->student_number)
+        ->and($sheet->getCell('D12')->getValue())->toEqual(5)
+        ->and($sheet->getCell('E12')->getValue())->toBeNull()
+        ->and($sheet->getCell('F12')->getValue())->toEqual(5)
+        ->and($sheet->getCell('G12')->getValue())->toEqual(30)
+        ->and($sheet->getCell('E12')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('FEF9C3')
+        ->and($sheet->getCell('F12')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('FEF3C7')
+        ->and($sheet->getCell('I10')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('DCFCE7')
+        ->and($sheet->getMergeCells())->toContain('D9:L9', 'D10:H10', 'I10:K10', 'M9:Q9')
+        ->and($sheet->getFreezePane())->toBe('D12')
+        ->and($sheet->getAutoFilter()->getRange())->toBe('A11:S11')
+        ->and($sheet->getColumnDimension('D')->getWidth())->toBeLessThan(20);
+});
+
+test('the full class record exports when no grading periods or students exist', function () {
+    $record = ClassRecord::factory()->create();
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.export', $record))->assertOk();
+    $sheet = loadExportedSheet($response->streamedContent());
+
+    expect($sheet->getCell('A9')->getValue())->toBe('Profile details')
+        ->and($sheet->getCell('D11')->getValue())->toBe('Overall')
+        ->and($sheet->getCell('E11')->getValue())->toBe('Remarks')
+        ->and($sheet->getAutoFilter()->getRange())->toBe('A11:E11');
+});
+
+test('the full class record distinguishes a zero score from a missing score', function () {
+    extract(scoreFixture());
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '0'])->assertOk();
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.export', $record))->assertOk();
+    $sheet = loadExportedSheet($response->streamedContent());
+
+    expect($sheet->getCell('D12')->getValue())->toEqual(0)
+        ->and($sheet->getCell('D12')->getStyle()->getFill()->getStartColor()->getRGB())->not->toBe('FEF9C3')
+        ->and($sheet->getCell('I12')->getValue())->toBeNull()
+        ->and($sheet->getCell('I12')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('FEF9C3');
 });
 
 test('the score sheet and grade summary paginate students', function () {

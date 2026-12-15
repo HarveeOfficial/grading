@@ -1,142 +1,62 @@
-<nav x-data="{ open: false }" class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm shadow-slate-900/[0.03] backdrop-blur">
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="flex h-[4.5rem] justify-between">
-            <div class="flex">
-                <div class="shrink-0 flex items-center">
-                    <a href="{{ route('dashboard') }}" class="flex items-center gap-3 font-bold text-slate-900">
-                        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm shadow-indigo-200">
-                            <x-application-logo class="h-5 w-5" />
-                        </span>
-                        <span>
-                            <span class="block text-sm font-bold leading-tight">{{ config('app.name', 'Grading') }}</span>
-                            <span class="mt-0.5 hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 md:block">{{ __('Gradebook') }}</span>
-                        </span>
-                    </a>
-                </div>
+@php
+    $navigationItems = [
+        ['label' => __('Dashboard'), 'url' => route('dashboard'), 'active' => request()->routeIs('dashboard'), 'visible' => true, 'icon' => 'M3 10.5 12 3l9 7.5M5.25 9.75V21h13.5V9.75M9 21v-7.5h6V21'],
+        ['label' => __('Teachers'), 'url' => route('teachers.index'), 'active' => request()->routeIs('teachers.*'), 'visible' => Gate::allows('manage-teachers'), 'icon' => 'M15 19.5h6v-1.125a3.375 3.375 0 0 0-5.205-2.835M15 19.5H9m6 0v-1.125c0-1.023-.204-1.998-.573-2.888M9 19.5H3v-1.125a3.375 3.375 0 0 1 5.205-2.835M9 19.5v-1.125c0-1.023.204-1.998.573-2.888m0 0a4.5 4.5 0 0 1 4.854 0M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z'],
+        ['label' => __('Academics'), 'url' => route('academics.index', 'academic-years'), 'active' => request()->routeIs('academics.*'), 'visible' => Gate::allows('manage-academics'), 'icon' => 'M12 6.75c-2.25-1.5-5.25-1.5-8.25-.75v12c3-.75 6-.75 8.25.75m0-12c2.25-1.5 5.25-1.5 8.25-.75v12c-3-.75-6-.75-8.25.75m0-12v12'],
+        ['label' => __('Students'), 'url' => route('students.index'), 'active' => request()->routeIs('students.*'), 'visible' => Gate::allows('manage-students'), 'icon' => 'M12 14.25a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM4.5 20.25a7.5 7.5 0 0 1 15 0'],
+        ['label' => __('Class records'), 'url' => route('class-records.index'), 'active' => request()->routeIs('class-records.*'), 'visible' => Gate::allows('viewAny', App\Models\ClassRecord::class), 'icon' => 'M5.25 4.5h13.5v15h-13.5zM8.25 8.25h7.5m-7.5 3.75h7.5m-7.5 3.75h4.5'],
+        ['label' => __('Profile'), 'url' => route('profile.edit'), 'active' => request()->routeIs('profile.*'), 'visible' => true, 'icon' => 'M12 12a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5ZM4.5 20.25a7.5 7.5 0 0 1 15 0'],
+    ];
+@endphp
 
-                <div class="hidden items-center gap-1 sm:ms-8 sm:flex">
-                    <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
-                        {{ __('Dashboard') }}
-                    </x-nav-link>
-                    @can('manage-teachers')
-                        <x-nav-link :href="route('teachers.index')" :active="request()->routeIs('teachers.*')">
-                            {{ __('Teachers') }}
-                        </x-nav-link>
-                    @endcan
-                    @can('manage-academics')
-                        <x-nav-link :href="route('academics.index', 'academic-years')" :active="request()->routeIs('academics.*')">
-                            {{ __('Academics') }}
-                        </x-nav-link>
-                    @endcan
-                    @can('manage-students')
-                        <x-nav-link :href="route('students.index')" :active="request()->routeIs('students.*')">
-                            {{ __('Students') }}
-                        </x-nav-link>
-                    @endcan
-                    @can('viewAny', App\Models\ClassRecord::class)
-                        <x-nav-link :href="route('class-records.index')" :active="request()->routeIs('class-records.*')">
-                            {{ __('Class records') }}
-                        </x-nav-link>
-                    @endcan
-                </div>
-            </div>
+<div class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white px-4 lg:hidden">
+    <button x-ref="sidebarToggle" type="button" @click="sidebarOpen = !sidebarOpen" aria-controls="app-sidebar" :aria-expanded="sidebarOpen.toString()" aria-label="{{ __('Toggle navigation') }}" class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+    </button>
+    <a href="{{ route('dashboard') }}" class="flex items-center gap-2 font-bold text-slate-900">
+        <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white"><x-application-logo class="h-5 w-5" /></span>
+        <span>{{ config('app.name', 'Grading') }}</span>
+    </a>
+</div>
 
-            <div class="hidden sm:flex sm:items-center sm:ms-6">
-                <x-dropdown align="right" width="48">
-                    <x-slot name="trigger">
-                        <button class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm font-medium leading-4 text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-xs font-bold uppercase text-indigo-700" aria-hidden="true">{{ mb_substr(Auth::user()->name, 0, 1) }}</span>
-                            <span class="max-w-32 truncate">{{ Auth::user()->name }}</span>
-                            <span class="ms-1">
-                                <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
-                                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
-                                </svg>
-                            </span>
-                        </button>
-                    </x-slot>
+<div x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false; $refs.sidebarToggle.focus()" style="display: none;" class="fixed inset-0 z-40 bg-slate-900/50 lg:hidden" aria-hidden="true"></div>
 
-                    <x-slot name="content">
-                        <x-dropdown-link :href="route('profile.edit')">
-                            {{ __('Profile') }}
-                        </x-dropdown-link>
-
-                        <!-- Authentication -->
-                        <form method="POST" action="{{ route('logout') }}">
-                            @csrf
-
-                            <x-dropdown-link :href="route('logout')"
-                                    onclick="event.preventDefault();
-                                                this.closest('form').submit();">
-                                {{ __('Log Out') }}
-                            </x-dropdown-link>
-                        </form>
-                    </x-slot>
-                </x-dropdown>
-            </div>
-
-            <div class="-me-2 flex items-center sm:hidden">
-                <button @click="open = ! open" aria-label="{{ __('Toggle navigation') }}" :aria-expanded="open.toString()" class="inline-flex items-center justify-center rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
-                        <path :class="{'hidden': open, 'inline-flex': ! open }" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-                        <path :class="{'hidden': ! open, 'inline-flex': open }" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-        </div>
+<aside id="app-sidebar" :class="{ 'hidden': !sidebarOpen, 'flex': sidebarOpen }" class="group fixed inset-y-0 left-0 z-50 hidden w-64 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white shadow-sm transition-all duration-200 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-20 lg:hover:w-64 lg:focus-within:w-64">
+    <div class="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4">
+        <a href="{{ route('dashboard') }}" aria-label="{{ __('Dashboard') }}" class="flex min-w-0 items-center gap-3 font-bold text-slate-900">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white"><x-application-logo class="h-5 w-5" /></span>
+            <span class="min-w-0 truncate text-sm lg:hidden lg:group-hover:inline lg:group-focus-within:inline">{{ config('app.name', 'Grading') }}</span>
+        </a>
+        <button type="button" @click="sidebarOpen = false; $refs.sidebarToggle.focus()" aria-label="{{ __('Close navigation') }}" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 lg:hidden">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
     </div>
 
-    <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
-        <div class="space-y-1 border-t border-slate-100 px-4 pb-3 pt-3">
-            <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
-                {{ __('Dashboard') }}
-            </x-responsive-nav-link>
-            @can('manage-teachers')
-                <x-responsive-nav-link :href="route('teachers.index')" :active="request()->routeIs('teachers.*')">
-                    {{ __('Teachers') }}
-                </x-responsive-nav-link>
-            @endcan
-            @can('manage-academics')
-                <x-responsive-nav-link :href="route('academics.index', 'academic-years')" :active="request()->routeIs('academics.*')">
-                    {{ __('Academics') }}
-                </x-responsive-nav-link>
-            @endcan
-            @can('manage-students')
-                <x-responsive-nav-link :href="route('students.index')" :active="request()->routeIs('students.*')">
-                    {{ __('Students') }}
-                </x-responsive-nav-link>
-            @endcan
-            @can('viewAny', App\Models\ClassRecord::class)
-                <x-responsive-nav-link :href="route('class-records.index')" :active="request()->routeIs('class-records.*')">
-                    {{ __('Class records') }}
-                </x-responsive-nav-link>
-            @endcan
+    <nav aria-label="{{ __('Main navigation') }}" class="flex-1 space-y-1 px-3 py-4">
+        @foreach ($navigationItems as $item)
+            @if ($item['visible'])
+                <a href="{{ $item['url'] }}" aria-label="{{ $item['label'] }}" title="{{ $item['label'] }}" @if ($item['active']) aria-current="page" @endif
+                    class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition focus:outline-none focus:ring-2 focus:ring-indigo-500 {{ $item['active'] ? 'bg-indigo-50 font-semibold text-indigo-700' : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+                    <svg class="h-5 w-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $item['icon'] }}" /></svg>
+                    <span class="whitespace-nowrap lg:hidden lg:group-hover:inline lg:group-focus-within:inline">{{ $item['label'] }}</span>
+                </a>
+            @endif
+        @endforeach
+    </nav>
+
+    <div class="space-y-2 border-t border-slate-100 p-3">
+        <div class="min-w-0 px-3 py-1 lg:hidden lg:group-hover:block lg:group-focus-within:block">
+            <p class="truncate text-sm font-semibold text-slate-800">{{ Auth::user()->name }}</p>
+            <p class="truncate text-xs text-slate-500">{{ Auth::user()->email }}</p>
         </div>
-
-        <div class="border-t border-slate-200 px-4 pb-4 pt-4">
-            <div class="flex items-center gap-3">
-                <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-sm font-bold uppercase text-indigo-700" aria-hidden="true">{{ mb_substr(Auth::user()->name, 0, 1) }}</span>
-                <div class="min-w-0">
-                    <div class="truncate text-sm font-semibold text-slate-800">{{ Auth::user()->name }}</div>
-                    <div class="truncate text-xs text-slate-500">{{ Auth::user()->email }}</div>
-                </div>
-            </div>
-
-            <div class="mt-3 space-y-1">
-                <x-responsive-nav-link :href="route('profile.edit')">
-                    {{ __('Profile') }}
-                </x-responsive-nav-link>
-
-                <!-- Authentication -->
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
-
-                    <x-responsive-nav-link :href="route('logout')"
-                            onclick="event.preventDefault();
-                                        this.closest('form').submit();">
-                        {{ __('Log Out') }}
-                    </x-responsive-nav-link>
-                </form>
-            </div>
-        </div>
+        <form method="POST" action="{{ route('logout') }}">
+            @csrf
+            <button type="submit" aria-label="{{ __('Log Out') }}" title="{{ __('Log Out') }}" class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <svg class="h-5 w-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10 17v2H5V5h5v2m4 10 5-5-5-5m5 5H9" /></svg>
+                <span class="lg:hidden lg:group-hover:inline lg:group-focus-within:inline">{{ __('Log Out') }}</span>
+            </button>
+        </form>
     </div>
-</nav>
+</aside>

@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header">
+    <x-slot name="header" class="w-full">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">{{ __('Teachers') }}</h2>
             <a href="{{ route('teachers.create') }}" class="rounded-md bg-gray-800 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-700">{{ __('Add teacher') }}</a>
@@ -7,7 +7,7 @@
     </x-slot>
 
     <div class="py-12">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="w-full px-4 sm:px-6 lg:px-8">
             @if (session('status'))
                 <p role="status" class="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
             @endif
@@ -46,7 +46,7 @@
                                         <td class="px-3 py-3">
                                             <div class="flex items-center gap-4">
                                                 <a class="text-indigo-700 underline" href="{{ route('teachers.edit', $teacher) }}">{{ $teacher->isTeacher() ? __('Edit') : __('Approve') }}</a>
-                                                <form method="POST" action="{{ route('teachers.destroy', $teacher) }}" onsubmit="return confirm('{{ __('Delete this account?') }}')">
+                                                <form method="POST" action="{{ route('teachers.destroy', $teacher) }}" data-confirm="{{ __('Delete this account?') }}" data-sweet-confirm data-confirm-button="{{ __('Delete') }}" data-cancel-button="{{ __('Cancel') }}" onsubmit="return confirm(this.dataset.confirm)">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="text-red-700 underline">{{ __('Delete') }}</button>

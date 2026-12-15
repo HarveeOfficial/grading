@@ -1,10 +1,36 @@
 
 
 import Alpine from 'alpinejs';
+import Swal from 'sweetalert2';
 
 window.Alpine = Alpine;
 
 Alpine.start();
+
+document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('[data-sweet-confirm]')) {
+        return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    Swal.fire({
+        text: form.dataset.confirm,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: form.dataset.confirmButton,
+        cancelButtonText: form.dataset.cancelButton,
+        confirmButtonColor: '#dc2626',
+        customClass: { htmlContainer: 'delete-confirmation-message' },
+    }).then(result => {
+        if (result.isConfirmed) {
+            HTMLFormElement.prototype.submit.call(form);
+        }
+    }).catch(error => {
+        console.error('Unable to display delete confirmation:', error);
+    });
+}, true);
 
 const loadPage = async (url, push) => {
     const main = document.querySelector('main');

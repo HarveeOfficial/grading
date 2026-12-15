@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header">
+    <x-slot name="header" class="w-full">
         <div>
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">{{ __('Gradebook') }}</p>
             <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">{{ __('Excel Score Sheet') }}</h1>

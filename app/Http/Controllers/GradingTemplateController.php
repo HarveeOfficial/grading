@@ -14,7 +14,10 @@ class GradingTemplateController extends Controller
 {
     public function show(ClassRecord $classRecord): View
     {
-        $classRecord->load(['subject', 'gradingTemplate.periods.gradingComponents.assessmentActivities']);
+        $classRecord->load([
+            'subject',
+            'gradingTemplate.periods.gradingComponents.assessmentActivities' => fn ($query) => $query->withCount('scores'),
+        ]);
 
         return view('grading.show', compact('classRecord'));
     }

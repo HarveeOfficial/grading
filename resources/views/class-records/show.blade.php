@@ -1,9 +1,9 @@
 <x-app-layout>
-    <x-slot name="header">
+    <x-slot name="header" class="w-full">
         <h2 class="text-xl font-semibold text-gray-800">{{ $classRecord->subject->code }} - {{ $classRecord->subject->title }}</h2>
     </x-slot>
     <div class="py-12">
-        <div class="mx-auto max-w-7xl space-y-5 px-4 sm:px-6 lg:px-8">
+        <div class="w-full space-y-5 px-4 sm:px-6 lg:px-8">
             @if (session('status'))
                 <p role="status" class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
             @endif
@@ -32,7 +32,7 @@
                         </div>
                         <x-primary-button>{{ __('Enroll student') }}</x-primary-button>
                     </form>
-                    <form method="POST" action="{{ route('class-records.students.section', $classRecord) }}" onsubmit="return confirm('{{ __('Enroll all active students currently assigned to this section?') }}')">
+                    <form method="POST" action="{{ route('class-records.students.section', $classRecord) }}" data-confirm="{{ __('Enroll all active students currently assigned to this section?') }}" data-sweet-confirm data-confirm-button="{{ __('Enroll') }}" data-cancel-button="{{ __('Cancel') }}" onsubmit="return confirm(this.dataset.confirm)">
                         @csrf
                         <button class="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700" type="submit">{{ __('Enroll all active students in section') }}</button>
                     </form>
@@ -65,7 +65,7 @@
                                 <td class="px-3 py-3">{{ $student->trashed() ? __('Archived') : __('Active') }}</td>
                                 @can('update', $classRecord)
                                     <td class="px-3 py-3">
-                                        <form method="POST" action="{{ route('class-records.students.destroy', [$classRecord, $student->id]) }}" onsubmit="return confirm('{{ __('Remove this student and permanently delete ALL their scores and score history in this class record? This cannot be undone.') }}')">
+                                        <form method="POST" action="{{ route('class-records.students.destroy', [$classRecord, $student->id]) }}" data-confirm="{{ __('Remove this student and permanently delete ALL their scores and score history in this class record? This cannot be undone.') }}" data-sweet-confirm data-confirm-button="{{ __('Remove') }}" data-cancel-button="{{ __('Cancel') }}" onsubmit="return confirm(this.dataset.confirm)">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="text-red-700 underline">{{ __('Remove') }}</button>

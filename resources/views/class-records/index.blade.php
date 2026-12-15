@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header">
+    <x-slot name="header" class="w-full">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">{{ __('Gradebook') }}</p>
@@ -15,7 +15,7 @@
         </div>
     </x-slot>
     <div class="py-8 sm:py-10">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="w-full px-4 sm:px-6 lg:px-8">
             <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <form method="GET" action="{{ route('class-records.index') }}" class="flex flex-wrap items-end gap-4 border-b border-slate-100 bg-slate-50/70 p-5 sm:p-6">
                     <div>

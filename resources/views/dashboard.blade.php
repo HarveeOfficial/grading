@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header">
+    <x-slot name="header" class="w-full">
         <div class="flex items-center gap-2 text-sm font-medium text-slate-500">
             <span class="h-2 w-2 rounded-full bg-indigo-500"></span>
             {{ __('Teaching workspace') }}
@@ -24,7 +24,7 @@
     @endphp
 
     <div class="py-8 sm:py-10">
-        <div class="mx-auto max-w-7xl space-y-8 px-4 sm:px-6 lg:px-8">
+        <div class="w-full space-y-8 px-4 sm:px-6 lg:px-8">
             <section class="relative isolate overflow-hidden rounded-3xl bg-slate-950 px-6 py-8 text-white shadow-xl shadow-indigo-950/10 sm:px-10 sm:py-10">
                 <div class="absolute -right-20 -top-32 -z-10 h-96 w-96 rounded-full bg-indigo-500/25 blur-3xl"></div>
                 <div class="absolute -bottom-40 right-1/4 -z-10 h-72 w-72 rounded-full bg-sky-400/15 blur-3xl"></div>

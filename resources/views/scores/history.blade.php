@@ -1,7 +1,7 @@
 <x-app-layout>
-    <x-slot name="header"><h2 class="text-xl font-semibold text-gray-800">{{ __('Score change history') }}</h2></x-slot>
+    <x-slot name="header" class="w-full"><h2 class="text-xl font-semibold text-gray-800">{{ __('Score change history') }}</h2></x-slot>
     <div class="py-12">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="w-full px-4 sm:px-6 lg:px-8">
             <div class="overflow-x-auto bg-white p-6 shadow-sm sm:rounded-lg">
                 <a href="{{ route('scores.excel', $classRecord) }}" class="text-sm text-indigo-700 underline">{{ __('Back to score sheet') }}</a>
                 <table class="mt-4 w-full text-left text-sm">

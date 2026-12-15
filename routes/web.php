@@ -48,7 +48,7 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
     Route::get('class-records/{classRecord}/scores', [StudentScoreController::class, 'redirectLegacyEntry'])->middleware('can:view,classRecord')->name('scores.index');
     Route::get('class-records/{classRecord}/scores/excel', [StudentScoreController::class, 'excel'])->middleware('can:view,classRecord')->name('scores.excel');
     Route::get('class-records/{classRecord}/scores/summary', [StudentScoreController::class, 'summary'])->middleware('can:view,classRecord')->name('scores.summary');
-    Route::get('class-records/{classRecord}/scores/summary/export', [StudentScoreController::class, 'exportSummary'])->middleware('can:view,classRecord')->name('scores.summary.export');
+    Route::get('class-records/{classRecord}/scores/summary/export/pdf', [StudentScoreController::class, 'exportSummaryPdf'])->middleware('can:view,classRecord')->name('scores.summary.pdf');
     Route::get('class-records/{classRecord}/scores/export', [StudentScoreController::class, 'exportRecord'])->middleware('can:view,classRecord')->name('scores.export');
     Route::get('class-records/{classRecord}/score-history', [StudentScoreController::class, 'history'])->middleware('can:view,classRecord')->name('scores.history');
     Route::post('class-records/{classRecord}/scores/{student}/{assessmentActivity}', [StudentScoreController::class, 'store'])

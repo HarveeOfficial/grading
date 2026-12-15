@@ -15,20 +15,22 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="font-sans antialiased">
-        <div class="min-h-screen bg-slate-50">
+        <div x-data="{ sidebarOpen: false }" @keydown.escape.window="if (sidebarOpen) { sidebarOpen = false; $refs.sidebarToggle.focus() }" class="min-h-screen bg-slate-50 lg:flex">
             @include('layouts.navigation')
 
-            @isset($header)
-                <header class="border-b border-slate-200/80 bg-white">
-                    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-                        {{ $header }}
-                    </div>
-                </header>
-            @endisset
+            <div class="min-w-0 flex-1">
+                @isset($header)
+                    <header class="border-b border-slate-200/80 bg-white">
+                        <div class="mx-auto {{ $header->attributes->get('class', 'max-w-7xl') }} px-4 py-6 sm:px-6 lg:px-8">
+                            {{ $header }}
+                        </div>
+                    </header>
+                @endisset
 
-            <main class="min-h-[calc(100vh-4.5rem)]">
-                {{ $slot }}
-            </main>
+                <main class="min-h-[calc(100vh-4.5rem)]">
+                    {{ $slot }}
+                </main>
+            </div>
         </div>
     </body>
 </html>

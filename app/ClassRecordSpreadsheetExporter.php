@@ -1,0 +1,269 @@
+<?php
+
+namespace App;
+
+use App\Models\ClassRecord;
+use App\Models\GradingPeriod;
+use App\Models\Student;
+use App\Models\StudentScore;
+use Illuminate\Support\Collection;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
+class ClassRecordSpreadsheetExporter
+{
+    private const HEADER_FILL = '1F2937';
+
+    private const BAND_FILL = 'F3F4F6';
+
+    private const BORDER_COLOR = 'D1D5DB';
+
+    private const MISSING_FILL = 'FEE2E2';
+
+    private const MISSING_FONT = 'B91C1C';
+
+    private const GRADE_STATUSES = ['Not configured', 'INC'];
+
+    /**
+     * @param  Collection<int, GradingPeriod>  $periods
+     * @param  Collection<int, Student>  $students
+     * @param  array<int, array<string, mixed>>  $gradesByStudent
+     * @param  Collection<string, StudentScore>  $scoreMap
+     */
+    public function record(ClassRecord $classRecord, Collection $periods, Collection $students, array $gradesByStudent, Collection $scoreMap): Spreadsheet
+    {
+        $format = fn (mixed $number): ?float => $number === null ? null : round((float) $number, 6);
+
+        $header = ['Student Number', 'Last Name', 'First Name'];
+        $gradeColumns = [];
+        $periodGroups = [];
+        $componentGroups = [];
+        $activityColumns = [];
+        $componentColors = ['FEF3C7', 'DCFCE7', 'DBEAFE', 'FCE7F3'];
+        foreach ($periods as $period) {
+            $periodStart = count($header) + 1;
+            foreach ($period->gradingComponents as $component) {
+                $componentStart = count($header) + 1;
+                foreach ($component->assessmentActivities as $activity) {
+                    $header[] = $activity->name."\n(/".$this->trimNumber((float) $activity->maximum).')';
+                    $activityColumns[] = count($header);
+                }
+                array_push($header, 'Raw', 'Max', "Weighted\n(".$this->trimNumber((float) $component->weight).'%)');
+                $componentGroups[] = [
+                    'start' => $componentStart,
+                    'end' => count($header),
+                    'name' => $component->name,
+                    'color' => $componentColors[count($componentGroups) % count($componentColors)],
+                ];
+            }
+            $header[] = ucfirst($period->name).' Grade';
+            $gradeColumns[] = count($header);
+            $periodGroups[] = ['start' => $periodStart, 'end' => count($header), 'name' => ucfirst($period->name)];
+        }
+        array_push($header, 'Overall', 'Remarks');
+
+        $rows = [];
+        foreach ($students as $student) {
+            $grades = $gradesByStudent[$student->id];
+            $row = [$student->student_number, $student->last_name, $student->first_name];
+            foreach ($periods as $period) {
+                $periodGrades = $grades['periods'][$period->name] ?? null;
+                foreach ($period->gradingComponents as $component) {
+                    foreach ($component->assessmentActivities as $activity) {
+                        $row[] = $format($scoreMap->get($student->id.'-'.$activity->id)?->value);
+                    }
+                    $result = $periodGrades['components'][$component->id] ?? [];
+                    array_push($row, $format($result['raw'] ?? null), $format($result['maximum'] ?? null), $format($result['weighted'] ?? null));
+                }
+                $row[] = $periodGrades === null ? '' : ($periodGrades['grade'] === null ? $periodGrades['status'] : $format($periodGrades['grade']));
+            }
+            array_push($row, $format($grades['overall']['grade']), $grades['overall']['remark']);
+            $rows[] = $row;
+        }
+
+        $spreadsheet = $this->newWorkbook();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Class Record');
+        $periodRow = $this->writeHeaderBlock($sheet, $classRecord, 'Class Record', count($header));
+        $componentRow = $periodRow + 1;
+        $headerRow = $periodRow + 2;
+        $lastRow = $this->writeTable($sheet, $headerRow, $header, $rows, $gradeColumns);
+        $lastColumn = Coordinate::stringFromColumnIndex(count($header));
+
+        $sheet->getStyle("A{$periodRow}:{$lastColumn}{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => '1F2937']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => self::BORDER_COLOR]]],
+        ]);
+        $sheet->mergeCells("A{$periodRow}:C{$periodRow}");
+        $sheet->setCellValueExplicit("A{$periodRow}", 'Profile details', DataType::TYPE_STRING);
+        $sheet->mergeCells("A{$componentRow}:C{$componentRow}");
+        $sheet->setCellValueExplicit("A{$componentRow}", 'Student details', DataType::TYPE_STRING);
+
+        foreach ($periodGroups as $group) {
+            $start = Coordinate::stringFromColumnIndex($group['start']);
+            $end = Coordinate::stringFromColumnIndex($group['end']);
+            if ($group['start'] !== $group['end']) {
+                $sheet->mergeCells("{$start}{$periodRow}:{$end}{$periodRow}");
+            }
+            $sheet->setCellValueExplicit("{$start}{$periodRow}", $group['name'], DataType::TYPE_STRING);
+        }
+        foreach ($gradeColumns as $columnNumber) {
+            $column = Coordinate::stringFromColumnIndex($columnNumber);
+            $sheet->setCellValueExplicit("{$column}{$componentRow}", 'Period result', DataType::TYPE_STRING);
+        }
+        $overallColumn = Coordinate::stringFromColumnIndex(count($header) - 1);
+        $sheet->mergeCells("{$overallColumn}{$periodRow}:{$lastColumn}{$periodRow}");
+        $sheet->setCellValueExplicit("{$overallColumn}{$periodRow}", 'Overall results', DataType::TYPE_STRING);
+        $sheet->mergeCells("{$overallColumn}{$componentRow}:{$lastColumn}{$componentRow}");
+        $sheet->setCellValueExplicit("{$overallColumn}{$componentRow}", 'Final results', DataType::TYPE_STRING);
+        foreach ($componentGroups as $group) {
+            $start = Coordinate::stringFromColumnIndex($group['start']);
+            $end = Coordinate::stringFromColumnIndex($group['end']);
+            $sheet->getStyle("{$start}{$componentRow}:{$end}{$headerRow}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($group['color']);
+            $sheet->mergeCells("{$start}{$componentRow}:{$end}{$componentRow}");
+            $sheet->setCellValueExplicit("{$start}{$componentRow}", $group['name'], DataType::TYPE_STRING);
+            if ($lastRow > $headerRow) {
+                $totalsStart = Coordinate::stringFromColumnIndex($group['end'] - 2);
+                $sheet->getStyle("{$totalsStart}".($headerRow + 1).":{$end}{$lastRow}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($group['color']);
+            }
+        }
+        foreach ($activityColumns as $columnNumber) {
+            $column = Coordinate::stringFromColumnIndex($columnNumber);
+            for ($rowNumber = $headerRow + 1; $rowNumber <= $lastRow; $rowNumber++) {
+                $cell = $sheet->getCell("{$column}{$rowNumber}");
+                if ($cell->getValue() === null || $cell->getValue() === '') {
+                    $cell->getStyle()->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FEF9C3');
+                }
+            }
+        }
+        for ($columnNumber = 1; $columnNumber <= count($header); $columnNumber++) {
+            $column = Coordinate::stringFromColumnIndex($columnNumber);
+            $sheet->getColumnDimension($column)->setAutoSize(false)->setWidth($columnNumber <= 3 ? 18 : 15);
+        }
+        $sheet->getRowDimension($periodRow)->setRowHeight(22);
+        $sheet->getRowDimension($componentRow)->setRowHeight(24);
+        $sheet->getRowDimension($headerRow)->setRowHeight(36);
+        $sheet->freezePane('D'.($headerRow + 1));
+        $sheet->setAutoFilter("A{$headerRow}:{$lastColumn}{$headerRow}");
+        $sheet->setSelectedCell('A1');
+
+        return $spreadsheet;
+    }
+
+    private function newWorkbook(): Spreadsheet
+    {
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getProperties()->setCreator((string) config('app.name'));
+
+        return $spreadsheet;
+    }
+
+    private function writeHeaderBlock(Worksheet $sheet, ClassRecord $classRecord, string $title, int $columnCount): int
+    {
+        $lastColumn = Coordinate::stringFromColumnIndex($columnCount);
+        $row = 1;
+
+        $sheet->setCellValueExplicit("A{$row}", (string) config('app.name'), DataType::TYPE_STRING);
+        $sheet->mergeCells("A{$row}:{$lastColumn}{$row}");
+        $sheet->getStyle("A{$row}")->getFont()->setBold(true)->setSize(16);
+        $row++;
+
+        $sheet->setCellValueExplicit("A{$row}", $title, DataType::TYPE_STRING);
+        $sheet->mergeCells("A{$row}:{$lastColumn}{$row}");
+        $sheet->getStyle("A{$row}")->getFont()->setBold(true)->setSize(12);
+        $row++;
+
+        $lines = [
+            $classRecord->subject->code.' - '.$classRecord->subject->title,
+            'Section: '.$classRecord->section->label(),
+            'Academic year / semester: '.$classRecord->academicYear->name.' / '.$classRecord->semester->name,
+            'Instructor: '.$classRecord->teacher->name,
+            'Generated: '.now()->format('F j, Y g:i A'),
+        ];
+        foreach ($lines as $line) {
+            $sheet->setCellValueExplicit("A{$row}", $line, DataType::TYPE_STRING);
+            $sheet->mergeCells("A{$row}:{$lastColumn}{$row}");
+            $row++;
+        }
+
+        return $row + 1;
+    }
+
+    /**
+     * @param  list<string>  $header
+     * @param  list<list<mixed>>  $rows
+     * @param  list<int>  $gradeColumns  1-based column numbers that may contain grade statuses
+     */
+    private function writeTable(Worksheet $sheet, int $headerRow, array $header, array $rows, array $gradeColumns): int
+    {
+        $columnCount = count($header);
+        $lastColumn = Coordinate::stringFromColumnIndex($columnCount);
+
+        foreach ($header as $index => $label) {
+            $column = Coordinate::stringFromColumnIndex($index + 1);
+            $sheet->setCellValueExplicit("{$column}{$headerRow}", $label, DataType::TYPE_STRING);
+        }
+        $headerRange = "A{$headerRow}:{$lastColumn}{$headerRow}";
+        $sheet->getStyle($headerRange)->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::HEADER_FILL]],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
+        ]);
+        $sheet->getRowDimension($headerRow)->setRowHeight(32);
+
+        $rowNumber = $headerRow + 1;
+        foreach ($rows as $rowIndex => $row) {
+            foreach ($row as $colIndex => $value) {
+                $column = Coordinate::stringFromColumnIndex($colIndex + 1);
+                $cell = "{$column}{$rowNumber}";
+                if (is_int($value) || is_float($value)) {
+                    $sheet->setCellValue($cell, $value);
+                } else {
+                    $sheet->setCellValueExplicit($cell, (string) ($value ?? ''), DataType::TYPE_STRING);
+                }
+            }
+            if ($rowIndex % 2 === 1) {
+                $sheet->getStyle("A{$rowNumber}:{$lastColumn}{$rowNumber}")->applyFromArray([
+                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::BAND_FILL]],
+                ]);
+            }
+            $rowNumber++;
+        }
+        $lastRow = max($headerRow, $rowNumber - 1);
+
+        $sheet->getStyle("A{$headerRow}:{$lastColumn}{$lastRow}")->applyFromArray([
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => self::BORDER_COLOR]]],
+        ]);
+
+        foreach ($gradeColumns as $columnNumber) {
+            $column = Coordinate::stringFromColumnIndex($columnNumber);
+            for ($dataRow = $headerRow + 1; $dataRow <= $lastRow; $dataRow++) {
+                $value = $sheet->getCell("{$column}{$dataRow}")->getValue();
+                if (is_string($value) && in_array($value, self::GRADE_STATUSES, true)) {
+                    $sheet->getStyle("{$column}{$dataRow}")->applyFromArray([
+                        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::MISSING_FILL]],
+                        'font' => ['color' => ['rgb' => self::MISSING_FONT], 'bold' => true],
+                    ]);
+                }
+            }
+        }
+
+        foreach (range(1, $columnCount) as $columnNumber) {
+            $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($columnNumber))->setAutoSize(true);
+        }
+
+        return $lastRow;
+    }
+
+    private function trimNumber(float $number): string
+    {
+        return rtrim(rtrim(number_format($number, 6, '.', ''), '0'), '.');
+    }
+}

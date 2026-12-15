@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\ClassRecordSpreadsheetExporter;
 use App\Gradebook;
 use App\Http\Requests\SaveStudentScoreRequest;
 use App\Models\AssessmentActivity;
@@ -10,14 +11,18 @@ use App\Models\ScoreChange;
 use App\Models\Student;
 use App\Models\StudentScore;
 use App\ScoreValue;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StudentScoreController extends Controller
@@ -37,43 +42,34 @@ class StudentScoreController extends Controller
         return view('scores.summary', compact('classRecord', 'students', 'gradesByStudent'));
     }
 
-    public function exportSummary(ClassRecord $classRecord, Gradebook $gradebook): StreamedResponse
+    public function exportSummaryPdf(ClassRecord $classRecord, Gradebook $gradebook): Response
     {
-        $classRecord->load(['subject', 'gradingTemplate']);
-        $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
-        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
-        $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students, $gradebook);
-        $safe = fn (?string $text): string => $text !== null && preg_match('/^[=+\-@\t\r]/', $text) ? "'".$text : (string) $text;
-        $format = fn (?float $number): string => $number === null ? '' : rtrim(rtrim(number_format($number, 6, '.', ''), '0'), '.');
+        $data = $this->summaryExportData($classRecord, $gradebook);
 
-        return response()->streamDownload(function () use ($students, $gradesByStudent, $safe, $format): void {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Student Number', 'Last Name', 'First Name', 'Midterm', 'Final', 'Overall', 'Exceptions', 'Remarks'], ',', '"', '');
-            foreach ($students as $student) {
-                $grades = $gradesByStudent[$student->id];
-                $midterm = $grades['periods']['midterm'];
-                $final = $grades['periods']['final'];
-                $exceptions = [];
-                foreach (['midterm', 'final'] as $periodName) {
-                    if ($grades['periods'][$periodName]['missing']) {
-                        $exceptions[] = ucfirst($periodName).': Missing score(s).';
-                    }
-                }
-                fputcsv($out, [
-                    $safe($student->student_number), $safe($student->last_name), $safe($student->first_name),
-                    $midterm['grade'] === null ? $midterm['status'] : $format($midterm['grade']),
-                    $final['grade'] === null ? $final['status'] : $format($final['grade']),
-                    $format($grades['overall']['grade']), implode('; ', $exceptions), $grades['overall']['remark'],
-                ], ',', '"', '');
-            }
-            fclose($out);
-        }, 'grade-summary-'.Str::slug($classRecord->subject->code).'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Pdf::loadView('scores.summary-pdf', [
+            'classRecord' => $classRecord,
+            ...$data,
+        ])->setPaper('a4', 'portrait')->download('grade-summary-'.Str::slug($classRecord->subject->code).'.pdf');
     }
 
-    public function exportRecord(ClassRecord $classRecord, Gradebook $gradebook): StreamedResponse
+    /**
+     * @return array{students: Collection<int, Student>, gradesByStudent: array<int, array<string, mixed>>}
+     */
+    private function summaryExportData(ClassRecord $classRecord, Gradebook $gradebook): array
     {
-        $classRecord->load(['subject', 'gradingTemplate']);
+        $classRecord->load(['subject', 'section.course', 'section.yearLevel', 'academicYear', 'semester', 'teacher', 'gradingTemplate']);
+        $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
+        $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
+
+        return [
+            'students' => $students,
+            'gradesByStudent' => $this->gradesByStudent($classRecord, $periods, $students, $gradebook),
+        ];
+    }
+
+    public function exportRecord(ClassRecord $classRecord, Gradebook $gradebook, ClassRecordSpreadsheetExporter $exporter): StreamedResponse
+    {
+        $classRecord->load(['subject', 'section.course', 'section.yearLevel', 'academicYear', 'semester', 'teacher', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
         $students = $classRecord->students()->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
         $gradesByStudent = $this->gradesByStudent($classRecord, $periods, $students, $gradebook);
@@ -82,47 +78,16 @@ class StudentScoreController extends Controller
             ->where('class_record_students.class_record_id', $classRecord->id)
             ->select('student_scores.*', 'class_record_students.student_id')
             ->get()->keyBy(fn ($score) => $score->student_id.'-'.$score->assessment_activity_id);
-        $safe = fn (?string $text): string => $text !== null && preg_match('/^[=+\-@\t\r]/', $text) ? "'".$text : (string) $text;
-        $format = fn (mixed $number): string => $number === null ? '' : rtrim(rtrim(number_format((float) $number, 6, '.', ''), '0'), '.');
+        $spreadsheet = $exporter->record($classRecord, $periods, $students, $gradesByStudent, $scoreMap);
 
-        return response()->streamDownload(function () use ($periods, $students, $gradesByStudent, $scoreMap, $safe, $format): void {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            $header = ['Student Number', 'Last Name', 'First Name'];
-            foreach ($periods as $period) {
-                foreach ($period->gradingComponents as $component) {
-                    $label = $safe(ucfirst($period->name).' - '.$component->name);
-                    foreach ($component->assessmentActivities as $activity) {
-                        $header[] = $label.' - '.$safe($activity->name).' (/'.$format($activity->maximum).')';
-                    }
-                    array_push($header, $label.' Raw', $label.' Max', $label.' Weighted ('.$format($component->weight).'%)');
-                }
-                $header[] = ucfirst($period->name).' Grade';
-                $header[] = ucfirst($period->name).' Exception';
-            }
-            array_push($header, 'Overall', 'Overall Exception', 'Remarks');
-            fputcsv($out, $header, ',', '"', '');
+        return $this->streamSpreadsheet($spreadsheet, 'class-record-'.Str::slug($classRecord->subject->code).'.xlsx');
+    }
 
-            foreach ($students as $student) {
-                $grades = $gradesByStudent[$student->id];
-                $row = [$safe($student->student_number), $safe($student->last_name), $safe($student->first_name)];
-                foreach ($periods as $period) {
-                    $periodGrades = $grades['periods'][$period->name] ?? null;
-                    foreach ($period->gradingComponents as $component) {
-                        foreach ($component->assessmentActivities as $activity) {
-                            $row[] = $format($scoreMap->get($student->id.'-'.$activity->id)?->value);
-                        }
-                        $result = $periodGrades['components'][$component->id] ?? [];
-                        array_push($row, $format($result['raw'] ?? null), $format($result['maximum'] ?? null), $format($result['weighted'] ?? null));
-                    }
-                    $row[] = $periodGrades === null ? '' : ($periodGrades['grade'] === null ? $periodGrades['status'] : $format($periodGrades['grade']));
-                    $row[] = ($periodGrades['missing'] ?? false) ? 'Missing score(s).' : '';
-                }
-                array_push($row, $format($grades['overall']['grade']), $grades['overall']['missing'] ? 'Missing score(s).' : '', $grades['overall']['remark']);
-                fputcsv($out, $row, ',', '"', '');
-            }
-            fclose($out);
-        }, 'class-record-'.Str::slug($classRecord->subject->code).'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    private function streamSpreadsheet(Spreadsheet $spreadsheet, string $filename): StreamedResponse
+    {
+        return response()->streamDownload(function () use ($spreadsheet): void {
+            (new Xlsx($spreadsheet))->save('php://output');
+        }, $filename, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     /**

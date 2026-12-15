@@ -8,7 +8,7 @@
     </head>
     <body class="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
         <header class="border-b border-slate-200 bg-white">
-            <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+            <div class="flex w-full items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
                 <div>
                     <p class="text-sm font-bold text-indigo-700">{{ config('app.name', 'Grading') }}</p>
                     <p class="mt-1 text-sm text-slate-600">{{ $student->first_name }} {{ $student->last_name }} <span class="text-slate-400">&middot;</span> {{ $student->student_number }}</p>
@@ -19,7 +19,7 @@
                 </form>
             </div>
         </header>
-        <main class="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+        <main class="w-full space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
             @if (session('status'))
                 <p role="status" class="rounded-md bg-green-50 p-4 text-sm text-green-800">{{ session('status') }}</p>
             @endif
