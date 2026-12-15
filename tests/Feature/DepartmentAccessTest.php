@@ -244,7 +244,8 @@ test('transferring a teacher moves their class records without exposing or delet
 
     $this->actingAs($oldAdmin)->get(route('class-records.show', $record))->assertNotFound();
     $this->actingAs($oldAdmin)->get(route('class-records.show', $otherRecord))->assertOk();
-    $this->actingAs($newAdmin)->get(route('class-records.index'))->assertViewHas('records', fn ($records) => $records->firstWhere('id', $record->id)?->students_count === 0);
+    $this->actingAs($newAdmin)->get(route('class-records.index', ['academic_year_id' => '', 'semester_id' => '']))
+        ->assertViewHas('records', fn ($records) => $records->firstWhere('id', $record->id)?->students_count === 0);
     $this->actingAs($newAdmin)->get(route('academics.index', 'subjects'))->assertDontSee($record->subject->code);
     $this->actingAs($newAdmin)->get(route('class-records.show', $record))->assertSee($record->subject->code);
     foreach (['class-records.show', 'scores.excel', 'scores.summary', 'scores.history'] as $route) {

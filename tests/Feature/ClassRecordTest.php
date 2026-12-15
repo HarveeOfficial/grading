@@ -8,6 +8,7 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\User;
 use App\Models\YearLevel;
+use Illuminate\Support\Facades\DB;
 
 test('teachers create their own class records with valid academic selections', function () {
     $department = Department::factory()->create();
@@ -62,7 +63,7 @@ test('class records display enrolled student counts including archived students'
     $record->students()->attach([$activeStudent->id, $archivedStudent->id]);
     $archivedStudent->delete();
 
-    $this->actingAs($teacher)->get(route('class-records.index'))
+    $this->actingAs($teacher)->get(route('class-records.index', ['academic_year_id' => '', 'semester_id' => '']))
         ->assertOk()
         ->assertViewHas('records', function ($records) use ($record, $emptyRecord) {
             $recordsById = $records->getCollection()->keyBy('id');
@@ -126,16 +127,16 @@ test('class record filters combine subject search and subject selection with sec
             'semester_id' => $record->semester_id,
         ],
     ] as $filters) {
-        $this->actingAs($teacher)->get(route('class-records.index', $filters))
+        $this->actingAs($teacher)->get(route('class-records.index', [...['academic_year_id' => '', 'semester_id' => ''], ...$filters]))
             ->assertOk()
             ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$record->id]);
     }
 
     $this->actingAs(User::factory()->administrator()->create())
-        ->get(route('class-records.index', ['search' => 'UNIQUE']))
+        ->get(route('class-records.index', ['search' => 'UNIQUE', 'academic_year_id' => '', 'semester_id' => '']))
         ->assertOk()
         ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$record->id, $otherTeacher->id]);
-    $this->actingAs($teacher)->get(route('class-records.index'))
+    $this->actingAs($teacher)->get(route('class-records.index', ['academic_year_id' => '', 'semester_id' => '']))
         ->assertViewHas('records', fn ($records) => $records->count() === 2
             && collect($records->modelKeys())->sort()->values()->all() === collect([$other->id, $record->id])->sort()->values()->all());
 });
@@ -193,7 +194,7 @@ test('class records and section dropdowns follow course year and section hierarc
     $admin = User::factory()->administrator()->create();
     $student = Student::factory()->create();
 
-    $this->actingAs($teacher)->get(route('class-records.index'))
+    $this->actingAs($teacher)->get(route('class-records.index', ['academic_year_id' => '', 'semester_id' => '']))
         ->assertOk()
         ->assertViewHas('records', fn ($records) => $records->modelKeys() === array_map(fn ($key) => $recordIds[$key], $hierarchyOrder));
     foreach (['class-records.index', 'class-records.create'] as $route) {
@@ -203,6 +204,54 @@ test('class records and section dropdowns follow course year and section hierarc
         $this->actingAs($admin)->get(route($route))->assertOk()->assertSeeInOrder($labels);
     }
     $this->actingAs($admin)->get(route('students.edit', $student))->assertOk()->assertSeeInOrder($labels);
+});
+
+test('class records default to the current period and allow historical or all periods', function () {
+    $teacher = User::factory()->teacher()->create();
+    $current = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);
+    $past = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);
+    $otherSemester = ClassRecord::factory()->create([
+        'teacher_id' => $teacher->id,
+        'academic_year_id' => $current->academic_year_id,
+    ]);
+    ClassRecord::factory()->create([
+        'academic_year_id' => $past->academic_year_id,
+        'semester_id' => $past->semester_id,
+    ]);
+    DB::table('current_academic_period')->where('id', 1)->update([
+        'academic_year_id' => $current->academic_year_id,
+        'semester_id' => $current->semester_id,
+    ]);
+
+    $this->actingAs($teacher)->get(route('class-records.index'))
+        ->assertOk()
+        ->assertViewHas('records', fn ($records) => $records->modelKeys() === [$current->id])
+        ->assertViewHas('filters', fn ($filters) => $filters['academic_year_id'] === $current->academic_year_id
+            && $filters['semester_id'] === $current->semester_id);
+    $this->actingAs($teacher)->get(route('class-records.index', [
+        'academic_year_id' => $past->academic_year_id,
+        'semester_id' => $past->semester_id,
+    ]))->assertOk()->assertViewHas('records', fn ($records) => $records->modelKeys() === [$past->id]);
+    $this->actingAs($teacher)->get(route('class-records.index', [
+        'academic_year_id' => $current->academic_year_id,
+        'semester_id' => '',
+    ]))->assertOk()->assertViewHas('records', fn ($records) => collect($records->modelKeys())->sort()->values()->all()
+        === collect([$current->id, $otherSemester->id])->sort()->values()->all());
+    $this->actingAs($teacher)->get(route('class-records.index', ['academic_year_id' => '', 'semester_id' => '']))
+        ->assertOk()->assertViewHas('records', fn ($records) => $records->count() === 3);
+    $this->actingAs($teacher)->get(route('class-records.show', $past))->assertOk();
+});
+
+test('an unset current period is explained and historical records remain accessible', function () {
+    $record = ClassRecord::factory()->create();
+
+    $this->actingAs($record->teacher)->get(route('class-records.index'))
+        ->assertOk()
+        ->assertSee('The current academic period has not been set')
+        ->assertSee('Not set by an administrator')
+        ->assertViewHas('records', fn ($records) => $records->isEmpty());
+    $this->actingAs($record->teacher)->get(route('class-records.index', ['academic_year_id' => '', 'semester_id' => '']))
+        ->assertOk()->assertViewHas('records', fn ($records) => $records->modelKeys() === [$record->id]);
 });
 
 test('teachers enroll only active students from the matching current section and can remove them', function () {

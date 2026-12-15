@@ -1,11 +1,39 @@
 <?php
 
+use App\Models\AcademicYear;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Section;
+use App\Models\Semester;
 use App\Models\User;
 use App\Models\YearLevel;
 use Illuminate\Support\Facades\DB;
+
+test('only overall administrators can set the current academic period', function () {
+    $admin = User::factory()->administrator()->create();
+    $year = AcademicYear::factory()->create(['name' => 'School Year 2026-2027']);
+    $semester = Semester::factory()->create(['name' => 'First Semester']);
+    $period = ['academic_year_id' => $year->id, 'semester_id' => $semester->id];
+
+    $this->actingAs($admin)->get(route('academics.index', 'academic-years'))
+        ->assertOk()->assertSee('Set current period');
+    $this->actingAs($admin)->put(route('academics.current-period.update'), $period)
+        ->assertRedirect(route('academics.index', 'academic-years'))->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('current_academic_period', ['id' => 1, ...$period]);
+    $this->actingAs(User::factory()->teacher()->create())->get(route('dashboard'))
+        ->assertOk()->assertSee('Current academic period')->assertSee($year->name)->assertSee($semester->name);
+
+    foreach ([User::factory()->teacher()->create(), User::factory()->departmentAdmin()->create()] as $user) {
+        $this->actingAs($user)->put(route('academics.current-period.update'), $period)->assertForbidden();
+    }
+
+    $this->actingAs($admin)->from(route('academics.index', 'academic-years'))
+        ->put(route('academics.current-period.update'), ['academic_year_id' => 999999, 'semester_id' => ''])
+        ->assertSessionHasErrors(['academic_year_id', 'semester_id']);
+    $this->assertDatabaseHas('current_academic_period', ['id' => 1, ...$period]);
+    $this->actingAs($admin)->delete(route('academics.destroy', ['academic-years', $year->id]))->assertSessionHas('error');
+    $this->actingAs($admin)->delete(route('academics.destroy', ['semesters', $semester->id]))->assertSessionHas('error');
+});
 
 test('only administrators can access academic management', function (?string $role) {
     $user = User::factory()->create(['role' => $role]);

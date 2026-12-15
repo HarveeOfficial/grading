@@ -16,6 +16,9 @@
     </x-slot>
     <div class="py-8 sm:py-10">
         <div class="w-full px-4 sm:px-6 lg:px-8">
+            @if ($periodNotConfigured)
+                <p role="status" class="mb-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-800">{{ __('The current academic period has not been set by an administrator. Select academic period filters to view records.') }}</p>
+            @endif
             <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <form method="GET" action="{{ route('class-records.index') }}" class="flex flex-wrap items-end gap-4 border-b border-slate-100 bg-slate-50/70 p-5 sm:p-6">
                     <div>
@@ -66,7 +69,7 @@
                         <th class="px-3 py-3">{{ __('Subject') }}</th>
                         <th class="px-3 py-3">{{ __('Course, year and section') }}</th>
                         <th class="px-3 py-3">{{ __('Academic year / semester') }}</th>
-                        <th class="px-3 py-3">{{ __('Teacher') }}</th>
+                        {{-- <th class="px-3 py-3">{{ __('Teacher') }}</th> --}}
                         <th class="px-3 py-3">{{ __('Students') }}</th>
                         <th class="px-3 py-3">{{ __('Action') }}</th>
                     </tr></thead>
@@ -82,7 +85,7 @@
                                     <span class="block">{{ $record->academicYear->name }}</span>
                                     <span class="mt-0.5 block text-xs text-slate-500">{{ $record->semester->name }}</span>
                                 </td>
-                                <td class="whitespace-nowrap px-4 py-4 text-slate-600">{{ $record->teacher->name }}</td>
+                                {{-- <td class="whitespace-nowrap px-4 py-4 text-slate-600">{{ $record->teacher->name }}</td> --}}
                                 <td class="px-4 py-4"><span class="inline-flex min-w-9 justify-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{{ $record->students_count }}</span></td>
                                 <td class="px-4 py-4">
                                     <a class="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50" href="{{ route('class-records.show', $record) }}">

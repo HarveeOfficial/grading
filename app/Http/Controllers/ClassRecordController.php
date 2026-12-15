@@ -31,6 +31,15 @@ class ClassRecordController extends Controller
             'academic_year_id' => ['nullable', 'integer', 'exists:academic_years,id'],
             'semester_id' => ['nullable', 'integer', 'exists:semesters,id'],
         ]);
+        $period = DB::table('current_academic_period')->where('id', 1)->first();
+        $hasPeriodFilter = $request->query->has('academic_year_id') || $request->query->has('semester_id');
+        if (! $request->query->has('academic_year_id')) {
+            $filters['academic_year_id'] = $period?->academic_year_id;
+        }
+        if (! $request->query->has('semester_id')) {
+            $filters['semester_id'] = $period?->semester_id;
+        }
+        $periodNotConfigured = ! $period?->academic_year_id || ! $period?->semester_id;
         $search = $filters['search'] ?? null;
         $records = ClassRecord::query()
             ->with(['teacher', 'academicYear', 'semester', 'subject', 'section.course', 'section.yearLevel'])
@@ -43,6 +52,7 @@ class ClassRecordController extends Controller
             ->when($filters['section_id'] ?? null, fn ($query, $section) => $query->where('section_id', $section))
             ->when($filters['academic_year_id'] ?? null, fn ($query, $year) => $query->where('academic_year_id', $year))
             ->when($filters['semester_id'] ?? null, fn ($query, $semester) => $query->where('semester_id', $semester))
+            ->when($periodNotConfigured && ! $hasPeriodFilter, fn ($query) => $query->whereRaw('1 = 0'))
             ->join('sections', 'sections.id', '=', 'class_records.section_id')
             ->join('courses', 'courses.id', '=', 'sections.course_id')
             ->join('year_levels', 'year_levels.id', '=', 'sections.year_level_id')
@@ -68,6 +78,7 @@ class ClassRecordController extends Controller
             'subjects' => $subjects,
             'years' => AcademicYear::orderBy('name')->get(),
             'semesters' => Semester::orderBy('name')->get(),
+            'periodNotConfigured' => $periodNotConfigured,
         ]);
     }
 

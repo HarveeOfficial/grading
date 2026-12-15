@@ -22,6 +22,37 @@
             @if (session('error'))
                 <p role="alert" class="mb-4 rounded-md bg-red-50 p-4 text-sm text-red-800">{{ session('error') }}</p>
             @endif
+            @if (auth()->user()->isAdministrator() && in_array($catalog, ['academic-years', 'semesters'], true))
+                <form method="POST" action="{{ route('academics.current-period.update') }}" class="mb-5 flex flex-wrap items-end gap-4 rounded-lg bg-white p-5 shadow-sm">
+                    @csrf
+                    @method('PUT')
+                    <div class="w-full">
+                        <h3 class="font-semibold text-gray-800">{{ __('Current academic period') }}</h3>
+                        <p class="text-sm text-gray-500">{{ __('This period is shown in the sidebar and used by default for class records.') }}</p>
+                    </div>
+                    <div>
+                        <x-input-label for="current_academic_year_id" :value="__('Academic year')" />
+                        <select id="current_academic_year_id" name="academic_year_id" required class="mt-1 block rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            <option value="">{{ __('Select academic year') }}</option>
+                            @foreach ($periodYears as $year)
+                                <option value="{{ $year->id }}" @selected(old('academic_year_id', $currentPeriod?->academic_year_id) == $year->id)>{{ $year->name }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('academic_year_id')" class="mt-2" />
+                    </div>
+                    <div>
+                        <x-input-label for="current_semester_id" :value="__('Semester')" />
+                        <select id="current_semester_id" name="semester_id" required class="mt-1 block rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            <option value="">{{ __('Select semester') }}</option>
+                            @foreach ($periodSemesters as $semester)
+                                <option value="{{ $semester->id }}" @selected(old('semester_id', $currentPeriod?->semester_id) == $semester->id)>{{ $semester->name }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('semester_id')" class="mt-2" />
+                    </div>
+                    <x-primary-button>{{ __('Set current period') }}</x-primary-button>
+                </form>
+            @endif
             <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
                 <div class="p-6">
                     <form method="GET" action="{{ route('academics.index', $catalog) }}" class="mb-5 flex flex-wrap items-end gap-3">

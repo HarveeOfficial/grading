@@ -93,6 +93,9 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
         Route::resource('students', StudentController::class)->except('show');
     });
 
+    Route::put('academic/current-period', [AcademicCatalogController::class, 'updateCurrentPeriod'])
+        ->middleware('can:manage-departments')->name('academics.current-period.update');
+
     Route::prefix('academic/{catalog}')
         ->name('academics.')
         ->middleware('can:manage-academics')

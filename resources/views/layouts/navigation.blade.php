@@ -49,6 +49,15 @@
     </nav>
 
     <div class="space-y-2 border-t border-slate-100 p-3">
+        <div class="rounded-lg bg-indigo-50 px-3 py-2 text-indigo-900 lg:hidden lg:group-hover:block lg:group-focus-within:block">
+            <p class="text-xs font-semibold uppercase tracking-wide">{{ __('Current academic period') }}</p>
+            @if ($currentAcademicPeriod?->year_name && $currentAcademicPeriod?->semester_name)
+                <p class="mt-1 text-sm font-medium">{{ $currentAcademicPeriod->year_name }}</p>
+                <p class="text-xs">{{ $currentAcademicPeriod->semester_name }}</p>
+            @else
+                <p class="mt-1 text-xs">{{ __('Not set by an administrator') }}</p>
+            @endif
+        </div>
         <div class="min-w-0 px-3 py-1 lg:hidden lg:group-hover:block lg:group-focus-within:block">
             <p class="truncate text-sm font-semibold text-slate-800">{{ Auth::user()->name }}</p>
             <p class="truncate text-xs text-slate-500">{{ Auth::user()->email }}</p>

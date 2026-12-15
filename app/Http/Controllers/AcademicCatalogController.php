@@ -16,6 +16,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -90,6 +91,7 @@ class AcademicCatalogController extends Controller
         }
 
         $records = $query->orderBy($definition['search'][0])->orderBy('id')->paginate(20)->withQueryString();
+        $showCurrentPeriod = $request->user()->isAdministrator() && in_array($catalog, ['academic-years', 'semesters'], true);
 
         return view('academics.index', [
             'catalog' => $catalog,
@@ -98,7 +100,30 @@ class AcademicCatalogController extends Controller
                 ? array_intersect_key(self::CATALOGS, array_flip(['sections', 'subjects']))
                 : self::CATALOGS,
             'records' => $records,
+            'currentPeriod' => $showCurrentPeriod
+                ? DB::table('current_academic_period')->where('id', 1)->first()
+                : null,
+            'periodYears' => $showCurrentPeriod
+                ? AcademicYear::orderBy('name')->get()
+                : collect(),
+            'periodSemesters' => $showCurrentPeriod
+                ? Semester::orderBy('name')->get()
+                : collect(),
         ]);
+    }
+
+    public function updateCurrentPeriod(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isAdministrator(), 403);
+
+        $data = $request->validate([
+            'academic_year_id' => ['required', 'integer', 'exists:academic_years,id'],
+            'semester_id' => ['required', 'integer', 'exists:semesters,id'],
+        ]);
+
+        DB::table('current_academic_period')->upsert([['id' => 1, ...$data]], ['id'], ['academic_year_id', 'semester_id']);
+
+        return redirect()->route('academics.index', 'academic-years')->with('status', 'Current academic period updated.');
     }
 
     public function create(string $catalog): View
