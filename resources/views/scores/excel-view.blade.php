@@ -29,6 +29,7 @@
                 </div>
                 <p class="text-sm text-gray-600">{{ __('Scores save automatically. Enter scores in 0.1-point increments; whole numbers are fine. Scroll horizontally to see all components. Blank scores count as zero and are flagged as missing.') }}</p>
                 <p class="text-sm text-gray-600">{{ __('Values are rounded to one decimal for display. Select a score to edit its exact value.') }}</p>
+                <p class="text-sm text-gray-600">{{ __('Press Enter to move to the next student for the same activity.') }}</p>
                 <p data-navigation-status role="alert" class="text-sm text-red-700"></p>
             </div>
 
@@ -261,7 +262,7 @@
                         @endif
                     </section>
                 @endforeach
-                <div data-score-pagination
+                <div data-score-pagination data-next-page="{{ $students->nextPageUrl() }}"
                     x-effect="$el.querySelectorAll('a[href]').forEach(link => {
                         const url = new URL(link.href);
                         url.searchParams.set('view', viewMode);
@@ -411,6 +412,33 @@
                         state.timer = setTimeout(() => save(state), 500);
                     });
                     input.addEventListener('change', () => save(state));
+                    input.addEventListener('keydown', event => {
+                        if (event.key !== 'Enter' || event.isComposing) return;
+                        event.preventDefault();
+                        if (navigating) return;
+                        if (!save(state)) {
+                            input.reportValidity();
+                            return;
+                        }
+
+                        let row = form.closest('tr').nextElementSibling;
+                        while (row) {
+                            const nextInput = row.querySelector(`.excel-score-form[data-activity-id="${form.dataset.activityId}"]`)?.elements.score;
+                            if (nextInput) {
+                                nextInput.focus();
+                                nextInput.select();
+                                return;
+                            }
+                            row = row.nextElementSibling;
+                        }
+
+                        if (pagination.dataset.nextPage) {
+                            loadStudents(new URL(pagination.dataset.nextPage), {
+                                period: form.dataset.period,
+                                activity: form.dataset.activityId,
+                            });
+                        }
+                    });
                     form.addEventListener('submit', event => {
                         event.preventDefault();
                         save(state);
@@ -493,7 +521,7 @@
             const studentSearchForm = document.querySelector('[data-student-search-form]');
             const searchClear = document.querySelector('[data-student-search-clear]');
             const pagination = document.querySelector('[data-score-pagination]');
-            const loadStudents = async url => {
+            const loadStudents = async (url, focusTarget = null) => {
                 if (!await flushScores()) return;
 
                 try {
@@ -513,11 +541,19 @@
                         result.innerHTML = nextResults[index].innerHTML;
                     });
                     pagination.innerHTML = nextPagination.innerHTML;
+                    pagination.dataset.nextPage = nextPagination.dataset.nextPage;
                     initializeForms();
                     const search = url.searchParams.get('search') || '';
                     studentSearchForm.elements.search.value = search;
                     searchClear.hidden = search === '';
                     navigationStatus.textContent = '';
+                    if (focusTarget) {
+                        const nextState = forms.find(state => state.form.dataset.period === focusTarget.period
+                            && state.form.dataset.activityId === focusTarget.activity);
+                        if (!nextState) throw new Error('The activity is no longer available. Reload the page to continue.');
+                        await revealScore(nextState);
+                        nextState.input.select();
+                    }
                 } catch (error) {
                     navigationStatus.textContent = error.message || 'Unable to load students. Please try again.';
                 } finally {

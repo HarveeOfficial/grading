@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         <title>{{ config('app.name', 'Grading') }}</title>
+        <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
@@ -26,10 +27,10 @@
                     @elseif (Auth::guard('student')->check())
                         <a href="{{ route('student.scores') }}" class="rounded-lg bg-indigo-600 px-4 py-2 text-white shadow-sm hover:bg-indigo-500">{{ __('My scores') }}</a>
                     @else
-                        <a href="{{ route('login') }}" class="rounded-lg px-4 py-2 text-slate-700 hover:bg-slate-200">{{ __('Log in') }}</a>
-                        @if (Route::has('register'))
+                        <a href="{{ route('login') }}" class="rounded-lg bg-indigo-600 px-4 py-2 text-white shadow-sm hover:bg-indigo-500">{{ __('Log in') }}</a>
+                        {{-- @if (Route::has('register'))
                             <a href="{{ route('register') }}" class="rounded-lg bg-indigo-600 px-4 py-2 text-white shadow-sm hover:bg-indigo-500">{{ __('Register') }}</a>
-                        @endif
+                        @endif --}}
                     @endauth
                 </nav>
             @endif
@@ -45,7 +46,7 @@
                     <p class="mt-5 max-w-xl text-lg text-slate-600">
                         {{ __('Grading and Records Automation for Digital Education and Web-based Information System for Educators') }}
                     </p>
-                    <div class="mt-8 flex flex-wrap gap-3">
+                    {{-- <div class="mt-8 flex flex-wrap gap-3">
                         @auth
                             <a href="{{ url('/dashboard') }}" class="rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white shadow hover:bg-indigo-500">{{ __('Go to dashboard') }}</a>
                         @elseif (Auth::guard('student')->check())
@@ -56,7 +57,7 @@
                                 <a href="{{ route('register') }}" class="rounded-lg border border-slate-300 bg-white px-6 py-3 font-semibold text-slate-700 hover:bg-slate-100">{{ __('Create an account') }}</a>
                             @endif
                         @endauth
-                    </div>
+                    </div> --}}
                 </div>
 
                 <div class="relative" aria-hidden="true">

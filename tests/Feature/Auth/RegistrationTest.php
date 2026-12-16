@@ -2,22 +2,22 @@
 
 use App\Models\User;
 
-test('registration screen can be rendered', function () {
-    $response = $this->get('/register');
-
-    $response->assertStatus(200);
+test('public registration is unavailable', function () {
+    $this->get('/register')->assertNotFound();
+    $this->get('/')->assertDontSee('href="'.url('/register').'"', false);
+    $this->get('/login')->assertDontSee('href="'.url('/register').'"', false);
+    $this->actingAs(User::factory()->create())->get('/register')->assertNotFound();
 });
 
-test('new users can register', function () {
-    $response = $this->post('/register', [
+test('public registration cannot create an account', function () {
+    $this->post('/register', [
         'name' => 'Test User',
         'email' => 'test@example.com',
         'password' => 'password',
         'password_confirmation' => 'password',
         'role' => User::ROLE_ADMINISTRATOR,
-    ]);
+    ])->assertNotFound();
 
-    $this->assertAuthenticated();
-    expect(auth()->user()->role)->toBeNull();
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $this->assertGuest();
+    $this->assertDatabaseMissing('users', ['email' => 'test@example.com']);
 });

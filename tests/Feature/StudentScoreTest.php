@@ -65,6 +65,23 @@ test('excel score sheet provides visibility controls for each activity', functio
     }
 });
 
+test('excel score sheet exposes the next student page for activity navigation', function () {
+    extract(scoreFixture());
+    $students = Student::factory()->count(15)->create(['section_id' => $record->section_id]);
+    $record->students()->attach($students);
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.excel', $record))
+        ->assertOk()
+        ->assertSee('Press Enter to move to the next student for the same activity.');
+
+    $nextPageUrl = $response->viewData('students')->nextPageUrl();
+    $response->assertSee('data-next-page="'.e($nextPageUrl).'"', false);
+
+    $this->actingAs($record->teacher)->get($nextPageUrl)
+        ->assertOk()
+        ->assertSee('data-next-page=""', false);
+});
+
 test('legacy individual score URL redirects to the Excel score sheet', function () {
     extract(scoreFixture());
 
