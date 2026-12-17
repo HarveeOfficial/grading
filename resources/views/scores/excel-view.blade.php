@@ -58,20 +58,6 @@
                 }
             @endphp
 
-            <form method="GET" action="{{ route('scores.excel', $classRecord) }}" data-student-search-form class="flex flex-wrap items-end gap-3 rounded-lg bg-white p-4 shadow-sm">
-                <input type="hidden" name="period" value="{{ $activePeriod }}">
-                <input type="hidden" name="view" value="{{ $viewMode }}">
-                @if ($activeComponents[$activePeriod] !== null)
-                    <input type="hidden" name="component" value="{{ $activeComponents[$activePeriod] }}">
-                @endif
-                <div>
-                    <x-input-label for="student-search" :value="__('Search name or student number')" />
-                    <x-text-input id="student-search" name="search" type="search" class="mt-1 block w-full" :value="$search" maxlength="100" />
-                </div>
-                <x-primary-button>{{ __('Search') }}</x-primary-button>
-                <a data-student-search-clear href="{{ route('scores.excel', ['classRecord' => $classRecord, 'period' => $activePeriod, 'view' => $viewMode, 'component' => $activeComponents[$activePeriod]]) }}" class="text-sm text-gray-600 underline" @if ($search === '') hidden @endif>{{ __('Clear') }}</a>
-            </form>
-
             <div data-grade-row class="space-y-4"
                 x-data="{ activePeriod: @js($activePeriod), activeComponents: @js($activeComponents), viewMode: @js($viewMode), hiddenActivities: {}, periodVisible(period) { return this.viewMode === 'combined' || this.activePeriod === period }, componentVisible(period, component) { return this.periodVisible(period) && (this.viewMode !== 'tabs' || this.activeComponents[period] === component) } }"
                 x-effect="const url = new URL(window.location.href);
@@ -83,8 +69,11 @@
                         url.searchParams.delete('component');
                     }
                     window.history.replaceState(window.history.state, '', url);
-                    document.querySelector('[data-student-search-form] [name=view]').value = viewMode;
-                    document.querySelector('[data-student-search-form] [name=period]').value = activePeriod"
+                    document.querySelectorAll('[data-student-search-form]').forEach(form => {
+                        form.elements.view.value = viewMode;
+                        form.elements.period.value = activePeriod;
+                        form.elements.component.value = activeComponents[activePeriod] ?? '';
+                    })"
                 @score-reveal.window="activePeriod = $event.detail.period; activeComponents[activePeriod] = $event.detail.component; hiddenActivities[$event.detail.activity] = false">
                 <div x-show="true" style="display: none;" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
                     <p class="px-1 text-sm font-medium text-slate-600">{{ __('Score sheet view') }}</p>
@@ -114,6 +103,17 @@
                             </div>
                             <p class="text-xs text-slate-500">{{ __('Select a component to view its scores and manage its activities') }}</p>
                         </div>
+                        <form method="GET" action="{{ route('scores.excel', $classRecord) }}" data-student-search-form class="flex flex-wrap items-end gap-3 rounded-lg bg-slate-50 p-4">
+                            <input type="hidden" name="period" value="{{ $periodName }}">
+                            <input type="hidden" name="view" value="{{ $viewMode }}">
+                            <input type="hidden" name="component" value="{{ $activeComponents[$periodName] }}">
+                            <div>
+                                <x-input-label for="student-search-{{ $periodName }}" :value="__('Search name or student number')" />
+                                <x-text-input id="student-search-{{ $periodName }}" name="search" type="search" class="mt-1 block w-full" :value="$search" maxlength="100" />
+                            </div>
+                            <x-primary-button>{{ __('Search') }}</x-primary-button>
+                            <a data-student-search-clear href="{{ route('scores.excel', ['classRecord' => $classRecord, 'period' => $periodName, 'view' => $viewMode, 'component' => $activeComponents[$periodName]]) }}" class="text-sm text-gray-600 underline" @if ($search === '') hidden @endif>{{ __('Clear') }}</a>
+                        </form>
                         @php
                             $period = $periodsByName->get($periodName);
                             $components = $period?->gradingComponents ?? collect();
@@ -180,6 +180,17 @@
                 @endforeach
                 <section class="bg-white p-6 shadow-sm sm:rounded-lg">
                     <h3 x-show="viewMode === 'combined'" class="mb-4 text-xl font-bold text-slate-900">{{ __('Midterm and Final gradebook') }}</h3>
+                    <form method="GET" action="{{ route('scores.excel', $classRecord) }}" data-student-search-form x-show="viewMode === 'combined'" class="mb-4 flex flex-wrap items-end gap-3 rounded-lg bg-slate-50 p-4">
+                        <input type="hidden" name="period" value="{{ $activePeriod }}">
+                        <input type="hidden" name="view" value="combined">
+                        <input type="hidden" name="component" value="{{ $activeComponents[$activePeriod] }}">
+                        <div>
+                            <x-input-label for="student-search-combined" :value="__('Search name or student number')" />
+                            <x-text-input id="student-search-combined" name="search" type="search" class="mt-1 block w-full" :value="$search" maxlength="100" />
+                        </div>
+                        <x-primary-button>{{ __('Search') }}</x-primary-button>
+                        <a data-student-search-clear href="{{ route('scores.excel', ['classRecord' => $classRecord, 'period' => $activePeriod, 'view' => 'combined', 'component' => $activeComponents[$activePeriod]]) }}" class="text-sm text-gray-600 underline" @if ($search === '') hidden @endif>{{ __('Clear') }}</a>
+                    </form>
                             <div class="overflow-x-auto rounded-xl border border-slate-300" tabindex="0" role="region" aria-label="{{ __('Gradebook; scroll horizontally to view all components') }}">
                                 <table class="gradebook-table w-full text-sm">
                                     <thead>
@@ -538,9 +549,21 @@
                     if (await flushScores()) form.submit();
                 });
             });
-            const studentSearchForm = document.querySelector('[data-student-search-form]');
-            const searchClear = document.querySelector('[data-student-search-clear]');
+            const studentSearchForms = Array.from(document.querySelectorAll('[data-student-search-form]'));
             const pagination = document.querySelector('[data-score-pagination]');
+            const searchUrl = (form, includeSearch = true) => {
+                const url = new URL(form.action);
+                ['period', 'view', 'component'].forEach(name => {
+                    const value = form.elements[name].value;
+                    if (value) {
+                        url.searchParams.set(name, value);
+                    }
+                });
+                if (includeSearch && form.elements.search.value) {
+                    url.searchParams.set('search', form.elements.search.value);
+                }
+                return url;
+            };
             const loadStudents = async (url, focusTarget = null) => {
                 if (!await flushScores()) return;
 
@@ -564,8 +587,10 @@
                     pagination.dataset.nextPage = nextPagination.dataset.nextPage;
                     initializeForms();
                     const search = url.searchParams.get('search') || '';
-                    studentSearchForm.elements.search.value = search;
-                    searchClear.hidden = search === '';
+                    studentSearchForms.forEach(form => {
+                        form.elements.search.value = search;
+                        form.querySelector('[data-student-search-clear]').hidden = search === '';
+                    });
                     navigationStatus.textContent = '';
                     if (focusTarget) {
                         const nextState = forms.find(state => state.form.dataset.period === focusTarget.period
@@ -581,16 +606,16 @@
                     navigating = false;
                 }
             };
-            studentSearchForm.addEventListener('submit', event => {
-                event.preventDefault();
-                const url = new URL(studentSearchForm.action);
-                url.searchParams.set('search', studentSearchForm.elements.search.value);
-                loadStudents(url);
-            });
-            searchClear.addEventListener('click', event => {
-                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                event.preventDefault();
-                loadStudents(new URL(studentSearchForm.action));
+            studentSearchForms.forEach(form => {
+                form.addEventListener('submit', event => {
+                    event.preventDefault();
+                    loadStudents(searchUrl(form));
+                });
+                form.querySelector('[data-student-search-clear]').addEventListener('click', event => {
+                    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    loadStudents(searchUrl(form, false));
+                });
             });
             pagination.addEventListener('click', event => {
                 const link = event.target.closest('a[href]');
