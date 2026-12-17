@@ -8,6 +8,7 @@ use App\Models\GradingTemplate;
 use App\Models\Student;
 use App\Models\StudentScore;
 use App\Models\User;
+use PhpOffice\PhpSpreadsheet\Calculation\Calculation;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
@@ -166,7 +167,7 @@ test('excel score sheet rounds displayed values without changing stored scores',
 
     foreach ([$record->teacher, User::factory()->administrator()->create()] as $user) {
         $html = $this->actingAs($user)->get(route('scores.excel', $record))->assertOk()->getContent();
-        $matched = preg_match('/<tr data-grade-student="'.$student->id.'" data-grade-period="midterm">(.*?)<\/tr>/s', $html, $row);
+        $matched = preg_match('/<tr data-grade-student="'.$student->id.'">(.*?)<\/tr>/s', $html, $row);
         expect($matched)->toBe(1)
             ->and($row[1])->toContain('>5.1</')
             ->toContain('>15.4</td>')
@@ -195,7 +196,7 @@ test('excel score sheet shows all period components and the calculated grade in 
         ->assertSee($record->section->label())
         ->getContent();
 
-    $matched = preg_match('/<tr data-grade-student="'.$student->id.'" data-grade-period="midterm">(.*?)<\/tr>/s', $html, $row);
+    $matched = preg_match('/<tr data-grade-student="'.$student->id.'">(.*?)<\/tr>/s', $html, $row);
     expect($matched)->toBe(1)
         ->and($row[1])->toContain(
             'data-cell-key="'.$student->id.'-'.$midActivity->id.'"',
@@ -206,7 +207,7 @@ test('excel score sheet shows all period components and the calculated grade in 
         );
 });
 
-test('excel score sheet supports full and tab views while retaining the selected component', function () {
+test('excel score sheet supports full, combined, and tab views while retaining the selected component', function () {
     extract(scoreFixture());
     $component = GradingComponent::factory()->create(['grading_period_id' => $midterm->id, 'name' => 'Projects']);
     $activity = AssessmentActivity::factory()->create(['grading_component_id' => $component->id]);
@@ -215,6 +216,7 @@ test('excel score sheet supports full and tab views while retaining the selected
         ->assertOk()
         ->assertSee("viewMode: 'tabs'", false)
         ->assertSee('Full view')
+        ->assertSee('Full View (Midterm and Final)')
         ->assertSee('Tab view');
 
     $this->actingAs($record->teacher)->get(route('scores.excel', [
@@ -222,6 +224,22 @@ test('excel score sheet supports full and tab views while retaining the selected
     ]))->assertOk()
         ->assertSee("viewMode: 'full'", false)
         ->assertSee("@click=\"activeComponents['midterm'] = ".$component->id."; viewMode = 'tabs'\"", false);
+
+    $combined = $this->actingAs($record->teacher)->get(route('scores.excel', [
+        'classRecord' => $record, 'view' => 'combined',
+    ]))->assertOk()
+        ->assertSee("viewMode: 'combined'", false)
+        ->getContent();
+
+    expect(substr_count($combined, '<tr data-grade-student="'.$student->id.'">'))->toBe(1);
+    preg_match('/<tr data-grade-student="'.$student->id.'">(.*?)<\/tr>/s', $combined, $row);
+    expect($row[1])->toContain(
+        'data-cell-key="'.$student->id.'-'.$midActivity->id.'"',
+        'data-grade-period="midterm"',
+        'data-cell-key="'.$student->id.'-'.$finalActivity->id.'"',
+        'data-grade-period="final"',
+    )
+        ->and(strpos($row[1], 'data-grade-period="midterm"'))->toBeLessThan(strpos($row[1], 'data-cell-key="'.$student->id.'-'.$finalActivity->id.'"'));
 
     $this->actingAs($record->teacher)->get(route('scores.excel', [
         'classRecord' => $record, 'view' => 'tabs', 'component' => $component->id,
@@ -425,9 +443,11 @@ test('the pdf grade report shows only the requested grades for each student', fu
 
 test('the full class record groups activities and component totals by grading period', function () {
     extract(scoreFixture());
+    $student->update(['last_name' => 'Alpha']);
     $secondActivity = AssessmentActivity::factory()->create(['grading_component_id' => $midComponent->id, 'name' => 'Quiz 2', 'maximum' => 20]);
     $emptyComponent = GradingComponent::factory()->create(['grading_period_id' => $midterm->id, 'name' => 'Projects', 'weight' => 20]);
     $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5']);
+    $record->students()->attach(Student::factory()->create(['section_id' => $record->section_id, 'last_name' => 'Zzz']));
 
     $response = $this->actingAs($record->teacher)->get(route('scores.export', $record))->assertOk();
     expect($response->headers->get('content-type'))->toContain('spreadsheetml');
@@ -456,6 +476,12 @@ test('the full class record groups activities and component totals by grading pe
         ->and($sheet->getCell('G12')->getCalculatedValue())->toEqual(30)
         ->and($sheet->getCell('H12')->getValue())->toBe('=F12/G12*30')
         ->and($sheet->getCell('H12')->getCalculatedValue())->toEqual(5)
+        ->and($sheet->getCell('L12')->getValue())->toBe('=IF(COUNT(H12,K12)=2,(H12+K12)/2+50,"Not configured")')
+        ->and($sheet->getCell('L12')->getCalculatedValue())->toBe('Not configured')
+        ->and($sheet->getCell('R12')->getCalculatedValue())->toBe('')
+        ->and($sheet->getCell('S12')->getCalculatedValue())->toBe('Not configured')
+        ->and($sheet->getCell('L12')->getAppliedStyle()->getFill()->getStartColor()->getRGB())->toBe('FEE2E2')
+        ->and($sheet->getCell('L13')->getAppliedStyle()->getFill()->getStartColor()->getRGB())->toBe('FEE2E2')
         ->and($sheet->getCell('E12')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('FEF9C3')
         ->and($sheet->getCell('F12')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('FEF3C7')
         ->and($sheet->getCell('I10')->getStyle()->getFill()->getStartColor()->getRGB())->toBe('DCFCE7')
@@ -463,6 +489,14 @@ test('the full class record groups activities and component totals by grading pe
         ->and($sheet->getFreezePane())->toBe('D12')
         ->and($sheet->getAutoFilter()->getRange())->toBe('A11:S11')
         ->and($sheet->getColumnDimension('D')->getWidth())->toBeLessThan(20);
+
+    $sheet->setCellValue('K12', 10);
+    Calculation::getInstance($sheet->getParent())->clearCalculationCache();
+    expect($sheet->getCell('L12')->getCalculatedValue())->toEqual(57.5)
+        ->and($sheet->getCell('R12')->getCalculatedValue())->toEqual(53.75)
+        ->and($sheet->getCell('S12')->getCalculatedValue())->toBe('Failed')
+        ->and($sheet->getCell('L12')->getAppliedStyle()->getFill()->getStartColor()->getRGB())->not->toBe('FEE2E2')
+        ->and($sheet->getCell('L13')->getAppliedStyle()->getFill()->getStartColor()->getRGB())->toBe('FEE2E2');
 });
 
 test('the full class record exports live formulas for period and overall grades', function () {
@@ -490,7 +524,41 @@ test('the full class record exports live formulas for period and overall grades'
         ->and($sheet->getCell('Q12')->getValue())->toBe('=(P12)/2+50')
         ->and($sheet->getCell('Q12')->getCalculatedValue())->toEqual(63.5)
         ->and($sheet->getCell('R12')->getValue())->toBe('=(L12+Q12)/2')
-        ->and($sheet->getCell('R12')->getCalculatedValue())->toEqual(66.25);
+        ->and($sheet->getCell('R12')->getCalculatedValue())->toEqual(66.25)
+        ->and($sheet->getCell('S12')->getCalculatedValue())->toBe('Failed');
+});
+
+test('exported remarks recalculate after scores are edited', function () {
+    extract(scoreFixture());
+    $finalComponent->update(['weight' => 100]);
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.export', $record))->assertOk();
+    $sheet = loadExportedSheet($response->streamedContent());
+
+    expect($sheet->getCell('O12')->getCalculatedValue())->toBe('Failed');
+    $sheet->setCellValue('D12', 10);
+    $sheet->setCellValue('I12', 10);
+    Calculation::getInstance($sheet->getParent())->clearCalculationCache();
+    expect($sheet->getCell('H12')->getCalculatedValue())->toEqual(65)
+        ->and($sheet->getCell('N12')->getCalculatedValue())->toEqual(82.5)
+        ->and($sheet->getCell('O12')->getCalculatedValue())->toBe('Passed');
+
+    $sheet->setCellValue('I12', 6.8);
+    Calculation::getInstance($sheet->getParent())->clearCalculationCache();
+    expect($sheet->getCell('N12')->getCalculatedValue())->toEqual(74.5)
+        ->and($sheet->getCell('O12')->getCalculatedValue())->toBe('Passed');
+});
+
+test('exported overall results remain unconfigured if a period is missing', function () {
+    extract(scoreFixture());
+    $final->delete();
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.export', $record))->assertOk();
+    $sheet = loadExportedSheet($response->streamedContent());
+
+    expect($sheet->getCell('I12')->getValue())->toBe('=""')
+        ->and($sheet->getCell('I12')->getCalculatedValue())->toBe('')
+        ->and($sheet->getCell('J12')->getCalculatedValue())->toBe('Not configured');
 });
 
 test('the full class record exports when no grading periods or students exist', function () {

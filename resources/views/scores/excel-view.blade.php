@@ -39,7 +39,9 @@
                 $displayNumber = fn ($number) => $number === null ? '-' : number_format((float) $number, 1, '.', '');
                 $requestedPeriod = request()->query('period');
                 $activePeriod = in_array($requestedPeriod, ['midterm', 'final'], true) ? $requestedPeriod : 'midterm';
-                $viewMode = request()->query('view') === 'full' ? 'full' : 'tabs';
+                $viewMode = in_array(request()->query('view'), ['full', 'combined', 'tabs'], true)
+                    ? request()->query('view')
+                    : 'tabs';
                 $activeComponents = [
                     'midterm' => $periodsByName->get('midterm')?->gradingComponents->first()?->id,
                     'final' => $periodsByName->get('final')?->gradingComponents->first()?->id,
@@ -67,11 +69,11 @@
                     <x-text-input id="student-search" name="search" type="search" class="mt-1 block w-full" :value="$search" maxlength="100" />
                 </div>
                 <x-primary-button>{{ __('Search') }}</x-primary-button>
-                <a data-student-search-clear href="{{ route('scores.excel', ['classRecord' => $classRecord, 'period' => $activePeriod, 'component' => $activeComponents[$activePeriod]]) }}" class="text-sm text-gray-600 underline" @if ($search === '') hidden @endif>{{ __('Clear') }}</a>
+                <a data-student-search-clear href="{{ route('scores.excel', ['classRecord' => $classRecord, 'period' => $activePeriod, 'view' => $viewMode, 'component' => $activeComponents[$activePeriod]]) }}" class="text-sm text-gray-600 underline" @if ($search === '') hidden @endif>{{ __('Clear') }}</a>
             </form>
 
             <div data-grade-row class="space-y-4"
-                x-data="{ activePeriod: @js($activePeriod), activeComponents: @js($activeComponents), viewMode: @js($viewMode), hiddenActivities: {}, componentVisible(period, component) { return this.viewMode === 'full' || this.activeComponents[period] === component } }"
+                x-data="{ activePeriod: @js($activePeriod), activeComponents: @js($activeComponents), viewMode: @js($viewMode), hiddenActivities: {}, periodVisible(period) { return this.viewMode === 'combined' || this.activePeriod === period }, componentVisible(period, component) { return this.periodVisible(period) && (this.viewMode !== 'tabs' || this.activeComponents[period] === component) } }"
                 x-effect="const url = new URL(window.location.href);
                     url.searchParams.set('view', viewMode);
                     url.searchParams.set('period', activePeriod);
@@ -88,10 +90,11 @@
                     <p class="px-1 text-sm font-medium text-slate-600">{{ __('Score sheet view') }}</p>
                     <div class="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="{{ __('Score sheet view') }}">
                         <button type="button" @click="viewMode = 'full'" :aria-pressed="viewMode === 'full'" :class="viewMode === 'full' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'" class="rounded-md px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">{{ __('Full view') }}</button>
+                        <button type="button" @click="viewMode = 'combined'" :aria-pressed="viewMode === 'combined'" :class="viewMode === 'combined' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'" class="rounded-md px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">{{ __('Full View (Midterm and Final)') }}</button>
                         <button type="button" @click="viewMode = 'tabs'" :aria-pressed="viewMode === 'tabs'" :class="viewMode === 'tabs' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'" class="rounded-md px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">{{ __('Tab view') }}</button>
                     </div>
                 </div>
-                <div role="tablist" aria-label="{{ __('Grading period') }}" x-show="true" style="display: none;" class="flex gap-2 rounded-lg bg-white p-2 shadow-sm">
+                <div role="tablist" aria-label="{{ __('Grading period') }}" x-show="viewMode !== 'combined'" style="display: none;" class="flex gap-2 rounded-lg bg-white p-2 shadow-sm">
                     @foreach (['midterm' => __('Midterm'), 'final' => __('Final')] as $name => $label)
                         <button type="button" role="tab" id="period-tab-{{ $name }}" aria-controls="period-panel-{{ $name }}"
                             :aria-selected="activePeriod === '{{ $name }}'" :tabindex="activePeriod === '{{ $name }}' ? 0 : -1" @click="activePeriod = '{{ $name }}'"
@@ -103,7 +106,7 @@
                 </div>
                 @foreach (['midterm' => __('Midterm'), 'final' => __('Final')] as $periodName => $periodLabel)
                     <section id="period-panel-{{ $periodName }}" role="tabpanel" aria-labelledby="period-tab-{{ $periodName }}"
-                        x-show="activePeriod === '{{ $periodName }}'" class="space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
+                        x-show="viewMode !== 'combined' && activePeriod === '{{ $periodName }}'" class="space-y-4 bg-white p-6 shadow-sm sm:rounded-lg">
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <p class="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-600">{{ __('Class record') }}</p>
@@ -130,7 +133,7 @@
                             </div>
                             @foreach ($components as $component)
                                 <div id="component-panel-{{ $component->id }}" role="tabpanel" aria-labelledby="component-tab-{{ $component->id }}"
-                                    x-show="activeComponents['{{ $periodName }}'] === {{ $component->id }}" class="space-y-3">
+                                    x-show="viewMode !== 'combined' && activeComponents['{{ $periodName }}'] === {{ $component->id }}" class="space-y-3">
                                     <div class="flex flex-wrap items-baseline justify-between gap-2">
                                         <h4 class="font-semibold">{{ $component->name }} <span class="font-normal text-gray-500">({{ $displayNumber((float) $component->weight) }}%)</span></h4>
                                         @can('updateGrading', $classRecord)
@@ -172,32 +175,46 @@
                                     @endif
                                 </div>
                             @endforeach
-                            <div class="overflow-x-auto rounded-xl border border-slate-300" tabindex="0" role="region" aria-label="{{ __(':period gradebook; scroll horizontally to view all components', ['period' => $periodLabel]) }}">
+                        @endif
+                    </section>
+                @endforeach
+                <section class="bg-white p-6 shadow-sm sm:rounded-lg">
+                    <h3 x-show="viewMode === 'combined'" class="mb-4 text-xl font-bold text-slate-900">{{ __('Midterm and Final gradebook') }}</h3>
+                            <div class="overflow-x-auto rounded-xl border border-slate-300" tabindex="0" role="region" aria-label="{{ __('Gradebook; scroll horizontally to view all components') }}">
                                 <table class="gradebook-table w-full text-sm">
                                     <thead>
                                         <tr>
                                             <th colspan="4" scope="colgroup" class="gradebook-profile">{{ __('Profile details') }}</th>
+                                            @foreach (['midterm' => __('Midterm'), 'final' => __('Final')] as $periodName => $periodLabel)
+                                            @php
+                                                $components = $periodsByName->get($periodName)?->gradingComponents ?? collect();
+                                            @endphp
                                             @foreach ($components as $component)
                                                 <th scope="colgroup" class="gradebook-group gradebook-color-{{ $loop->index % 4 }}"
                                                     x-show="componentVisible('{{ $periodName }}', {{ $component->id }})"
                                                     colspan="{{ $component->assessmentActivities->count() + 4 }}"
-                                                    :colspan="{{ $component->assessmentActivities->count() + 4 }} - [{{ $component->assessmentActivities->pluck('id')->join(',') }}].filter(id => hiddenActivities[id]).length">
-                                                    {{ $component->name }}
+                                                    :colspan="{{ $component->assessmentActivities->count() + 4 }} - (viewMode === 'combined' ? 0 : [{{ $component->assessmentActivities->pluck('id')->join(',') }}].filter(id => hiddenActivities[id]).length)">
+                                                    <span x-show="viewMode === 'combined'">{{ $periodLabel }} - </span>{{ $component->name }}
                                                 </th>
                                             @endforeach
-                                            <th rowspan="2" scope="col" class="gradebook-final">{{ $periodLabel }}<br>{{ __('grade') }}</th>
+                                            <th rowspan="2" scope="col" x-show="periodVisible('{{ $periodName }}')" class="gradebook-final">{{ $periodLabel }}<br>{{ __('grade') }}</th>
+                                            @endforeach
                                         </tr>
                                         <tr>
                                             <th scope="col" class="gradebook-profile">{{ __('No.') }}</th>
                                             <th scope="col" class="gradebook-profile">{{ __('ID number') }}</th>
                                             <th scope="col" class="gradebook-profile gradebook-student">{{ __('Student name') }}</th>
                                             <th scope="col" class="gradebook-profile">{{ __('Section') }}</th>
+                                            @foreach (['midterm', 'final'] as $periodName)
+                                            @php
+                                                $components = $periodsByName->get($periodName)?->gradingComponents ?? collect();
+                                            @endphp
                                             @foreach ($components as $component)
                                                 @php
                                                     $color = $loop->index % 4;
                                                 @endphp
                                                 @foreach ($component->assessmentActivities as $activity)
-                                                    <th scope="col" x-show="componentVisible('{{ $periodName }}', {{ $component->id }}) && !hiddenActivities[{{ $activity->id }}]" class="gradebook-activity gradebook-color-{{ $color }}">
+                                                    <th scope="col" x-show="componentVisible('{{ $periodName }}', {{ $component->id }}) && (viewMode === 'combined' || !hiddenActivities[{{ $activity->id }}])" class="gradebook-activity gradebook-color-{{ $color }}">
                                                         <span>{{ $activity->name }}</span>
                                                         <small>/ {{ $displayNumber((float) $activity->maximum) }}</small>
                                                     </th>
@@ -207,18 +224,21 @@
                                                 <th scope="col" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-color-{{ $color }}">{{ __('Weighted') }}<small>{{ $displayNumber((float) $component->weight) }}%</small></th>
                                                 <th scope="col" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-color-{{ $color }}">{{ __('Status') }}</th>
                                             @endforeach
+                                            @endforeach
                                         </tr>
                                     </thead>
-                                    <tbody data-student-results="{{ $periodName }}">
+                                    <tbody data-student-results="combined">
                                         @forelse ($students as $student)
-                                            @php
-                                                $periodGrade = $gradesByStudent[$student->id]['periods'][$periodName] ?? null;
-                                            @endphp
-                                            <tr data-grade-student="{{ $student->id }}" data-grade-period="{{ $periodName }}">
+                                            <tr data-grade-student="{{ $student->id }}">
                                                 <td class="gradebook-number">{{ $students->firstItem() + $loop->index }}</td>
                                                 <td class="gradebook-id">{{ $student->student_number }}</td>
                                                 <th scope="row" class="gradebook-student">{{ $student->last_name }}, {{ $student->first_name }}{{ $student->trashed() ? ' ('.__('Archived').')' : '' }}</th>
                                                 <td class="gradebook-value gradebook-section">{{ $classRecord->section->label() }}</td>
+                                                @foreach (['midterm', 'final'] as $periodName)
+                                                @php
+                                                    $components = $periodsByName->get($periodName)?->gradingComponents ?? collect();
+                                                    $periodGrade = $gradesByStudent[$student->id]['periods'][$periodName] ?? null;
+                                                @endphp
                                                 @foreach ($components as $component)
                                                     @php
                                                         $color = $loop->index % 4;
@@ -231,7 +251,7 @@
                                                             $oldScore = old('score_cell') === $cellKey && is_scalar(old('score')) ? old('score') : $value;
                                                         @endphp
                                                         @if (auth()->user()->can('update', $classRecord))
-                                                            <td x-show="componentVisible('{{ $periodName }}', {{ $component->id }}) && !hiddenActivities[{{ $activity->id }}]" class="gradebook-input-cell">
+                                                            <td x-show="componentVisible('{{ $periodName }}', {{ $component->id }}) && (viewMode === 'combined' || !hiddenActivities[{{ $activity->id }}])" class="gradebook-input-cell">
                                                                 <form method="POST" action="{{ route('scores.store', [$classRecord, $student->id, $activity]) }}" class="excel-score-form" data-cell-key="{{ $cellKey }}" data-student-id="{{ $student->id }}" data-period="{{ $periodName }}" data-component="{{ $component->id }}" data-activity-id="{{ $activity->id }}" data-student="{{ $student->last_name }}, {{ $student->first_name }}" data-activity="{{ $activity->name }}">
                                                                     @csrf
                                                                     <input type="hidden" name="score_cell" value="{{ $cellKey }}">
@@ -240,7 +260,7 @@
                                                                 </form>
                                                             </td>
                                                         @else
-                                                            <td x-show="componentVisible('{{ $periodName }}', {{ $component->id }}) && !hiddenActivities[{{ $activity->id }}]" class="gradebook-value">{{ $displayNumber($value) }}</td>
+                                                            <td x-show="componentVisible('{{ $periodName }}', {{ $component->id }}) && (viewMode === 'combined' || !hiddenActivities[{{ $activity->id }}])" class="gradebook-value">{{ $displayNumber($value) }}</td>
                                                         @endif
                                                     @endforeach
                                                     <td data-component-id="{{ $component->id }}" data-result="raw" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-value gradebook-total gradebook-color-{{ $color }}">{{ $displayNumber($componentResult['raw'] ?? null) }}</td>
@@ -248,10 +268,11 @@
                                                     <td data-component-id="{{ $component->id }}" data-result="weighted" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" class="gradebook-value gradebook-total gradebook-color-{{ $color }}">{{ $displayNumber($componentResult['weighted'] ?? null) }}</td>
                                                     <td data-component-id="{{ $component->id }}" data-result="exception" x-show="componentVisible('{{ $periodName }}', {{ $component->id }})" role="status" class="gradebook-status gradebook-color-{{ $color }}">{{ ($componentResult['missing'] ?? false) ? __('Missing score(s).') : '' }}</td>
                                                 @endforeach
-                                                <td class="gradebook-final gradebook-value">
+                                                <td data-grade-period="{{ $periodName }}" x-show="periodVisible('{{ $periodName }}')" class="gradebook-final gradebook-value">
                                                     <span data-result="period-grade">{{ ($periodGrade['grade'] ?? null) === null ? ($periodGrade['status'] ?? '-') : $displayNumber($periodGrade['grade']) }}</span>
                                                     <span data-result="period-exception" role="status" class="gradebook-period-status">{{ ($periodGrade['missing'] ?? false) ? __('Missing score(s).') : '' }}</span>
                                                 </td>
+                                                @endforeach
                                             </tr>
                                         @empty
                                             <tr><td colspan="100" class="px-3 py-6 text-center text-sm text-gray-500">{{ $search !== '' ? __('No students match your search.') : __('No students enrolled.') }}</td></tr>
@@ -259,9 +280,7 @@
                                     </tbody>
                                 </table>
                             </div>
-                        @endif
-                    </section>
-                @endforeach
+                </section>
                 <div data-score-pagination data-next-page="{{ $students->nextPageUrl() }}"
                     x-effect="$el.querySelectorAll('a[href]').forEach(link => {
                         const url = new URL(link.href);
@@ -289,7 +308,7 @@
 
             const updateGrades = (studentId, grades) => {
                 for (const [name, period] of Object.entries(grades.periods)) {
-                    const row = document.querySelector(`[data-grade-student="${studentId}"][data-grade-period="${name}"]`);
+                    const row = document.querySelector(`[data-grade-student="${studentId}"]`);
                     if (!row) continue;
                     for (const [id, component] of Object.entries(period.components)) {
                         for (const field of ['raw', 'maximum', 'weighted']) {
@@ -297,8 +316,9 @@
                         }
                         row.querySelector(`[data-component-id="${id}"][data-result="exception"]`).textContent = component.missing ? 'Missing score(s).' : '';
                     }
-                    row.querySelector('[data-result="period-grade"]').textContent = period.grade === null ? period.status : displayNumber(period.grade);
-                    row.querySelector('[data-result="period-exception"]').textContent = period.missing ? 'Missing score(s).' : '';
+                    const periodCell = row.querySelector(`[data-grade-period="${name}"]`);
+                    periodCell.querySelector('[data-result="period-grade"]').textContent = period.grade === null ? period.status : displayNumber(period.grade);
+                    periodCell.querySelector('[data-result="period-exception"]').textContent = period.missing ? 'Missing score(s).' : '';
                 }
             };
 

@@ -12,6 +12,7 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Conditional;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
@@ -26,8 +27,6 @@ class ClassRecordSpreadsheetExporter
     private const MISSING_FILL = 'FEE2E2';
 
     private const MISSING_FONT = 'B91C1C';
-
-    private const GRADE_STATUSES = ['Not configured', 'INC'];
 
     /**
      * @param  Collection<int, GradingPeriod>  $periods
@@ -96,6 +95,7 @@ class ClassRecordSpreadsheetExporter
                     $maximumColumn = $rawColumn + 1;
                     $weightedColumn = $rawColumn + 2;
                     array_push($row, $format($result['raw'] ?? null), $format($result['maximum'] ?? null), $format($result['weighted'] ?? null));
+                    $periodWeightedColumns[] = $weightedColumn;
                     if (is_numeric($result['raw'] ?? null) && is_numeric($result['maximum'] ?? null) && is_numeric($result['weighted'] ?? null)) {
                         $rawFormula = $rawActivityCells === [] ? '=0' : '=SUM('.implode(',', $rawActivityCells).')';
                         $maximumFormula = '=SUM('.implode(',', array_map(fn (float $maximum): string => $this->trimNumber($maximum), $maximums)).')';
@@ -103,33 +103,40 @@ class ClassRecordSpreadsheetExporter
                         $formulaRow[$rawColumn] = $rawFormula;
                         $formulaRow[$maximumColumn] = $maximumFormula;
                         $formulaRow[$weightedColumn] = '='.Coordinate::stringFromColumnIndex($rawColumn).'{row}/'.Coordinate::stringFromColumnIndex($maximumColumn).'{row}*'.$this->trimNumber((float) $component->weight);
-                        $periodWeightedColumns[] = $weightedColumn;
                     }
                 }
                 $gradeColumn = count($row) + 1;
                 $row[] = $periodGrades === null ? '' : ($periodGrades['grade'] === null ? $periodGrades['status'] : $format($periodGrades['grade']));
-                if (is_numeric($periodGrades['grade'] ?? null)) {
+                if ($periodWeightedColumns !== []) {
                     $weightedCells = array_map(
                         fn (int $column): string => Coordinate::stringFromColumnIndex($column).'{row}',
                         $periodWeightedColumns
                     );
-                    $formulaRow[$gradeColumn] = '=('
-                        .implode('+', $weightedCells)
-                        .')/2+'.$this->trimNumber($baseGrade);
+                    $gradeFormula = '('.implode('+', $weightedCells).')/2+'.$this->trimNumber($baseGrade);
+                    $formulaRow[$gradeColumn] = is_numeric($periodGrades['grade'] ?? null)
+                        ? '='.$gradeFormula
+                        : '=IF(COUNT('.implode(',', $weightedCells).')='.count($weightedCells).','.$gradeFormula.',"Not configured")';
+                } else {
+                    $formulaRow[$gradeColumn] = '="Not configured"';
                 }
-                $studentGradeColumns[] = $gradeColumn;
+                $studentGradeColumns[$period->name] = $gradeColumn;
             }
             $overallColumn = count($row) + 1;
             array_push($row, $format($grades['overall']['grade']), $grades['overall']['remark']);
-            if (is_numeric($grades['overall']['grade'])) {
+            if (isset($studentGradeColumns[GradingPeriod::MIDTERM], $studentGradeColumns[GradingPeriod::FINAL])) {
                 $periodGradeCells = array_map(
                     fn (int $column): string => Coordinate::stringFromColumnIndex($column).'{row}',
-                    $studentGradeColumns
+                    [$studentGradeColumns[GradingPeriod::MIDTERM], $studentGradeColumns[GradingPeriod::FINAL]]
                 );
-                $formulaRow[$overallColumn] = '=('
-                    .implode('+', $periodGradeCells)
-                    .')/2';
+                $overallFormula = '('.implode('+', $periodGradeCells).')/2';
+                $formulaRow[$overallColumn] = is_numeric($grades['overall']['grade'])
+                    ? '='.$overallFormula
+                    : '=IF(COUNT('.implode(',', $periodGradeCells).')=2,'.$overallFormula.',"")';
+            } else {
+                $formulaRow[$overallColumn] = '=""';
             }
+            $overallCell = Coordinate::stringFromColumnIndex($overallColumn).'{row}';
+            $formulaRow[$overallColumn + 1] = '=IF(ISNUMBER('.$overallCell.'),IF('.$overallCell.'>=74.5,"Passed",IF('.$overallCell.'<0,"IP","Failed")),"Not configured")';
             $rows[] = $row;
             $formulaRows[] = $formulaRow;
         }
@@ -297,16 +304,18 @@ class ClassRecordSpreadsheetExporter
             'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => self::BORDER_COLOR]]],
         ]);
 
-        foreach ($gradeColumns as $columnNumber) {
-            $column = Coordinate::stringFromColumnIndex($columnNumber);
-            for ($dataRow = $headerRow + 1; $dataRow <= $lastRow; $dataRow++) {
-                $value = $sheet->getCell("{$column}{$dataRow}")->getValue();
-                if (is_string($value) && in_array($value, self::GRADE_STATUSES, true)) {
-                    $sheet->getStyle("{$column}{$dataRow}")->applyFromArray([
-                        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::MISSING_FILL]],
-                        'font' => ['color' => ['rgb' => self::MISSING_FONT], 'bold' => true],
-                    ]);
-                }
+        if ($lastRow > $headerRow) {
+            foreach ($gradeColumns as $columnNumber) {
+                $column = Coordinate::stringFromColumnIndex($columnNumber);
+                $firstDataRow = $headerRow + 1;
+                $condition = new Conditional;
+                $condition->setConditionType(Conditional::CONDITION_EXPRESSION);
+                $condition->setConditions(['OR('.$column.$firstDataRow.'="Not configured",'.$column.$firstDataRow.'="INC")']);
+                $condition->getStyle()->applyFromArray([
+                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::MISSING_FILL], 'endColor' => ['rgb' => self::MISSING_FILL]],
+                    'font' => ['color' => ['rgb' => self::MISSING_FONT], 'bold' => true],
+                ]);
+                $sheet->getStyle("{$column}{$firstDataRow}:{$column}{$lastRow}")->setConditionalStyles([$condition]);
             }
         }
 
