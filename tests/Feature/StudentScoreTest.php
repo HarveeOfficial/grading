@@ -5,6 +5,7 @@ use App\Models\ClassRecord;
 use App\Models\GradingComponent;
 use App\Models\GradingPeriod;
 use App\Models\GradingTemplate;
+use App\Models\Section;
 use App\Models\Student;
 use App\Models\StudentScore;
 use App\Models\User;
@@ -414,6 +415,155 @@ test('the grade summary offers pdf export and downloads a real pdf', function ()
 
     expect($response->headers->get('content-type'))->toContain('application/pdf')
         ->and(substr($response->getContent(), 0, 5))->toBe('%PDF-');
+});
+
+test('individual class record export names the subject section and academic period', function () {
+    $record = ClassRecord::factory()->create();
+    $record->subject->update(['code' => 'IT-221']);
+    $record->section->course->update(['code' => 'BSIT']);
+    $record->section->yearLevel->update(['name' => '2nd Year']);
+    $record->section->update(['name' => 'A']);
+    $record->academicYear->update(['name' => '2026-2027']);
+    $record->semester->update(['name' => '2nd Semester']);
+
+    $response = $this->actingAs($record->teacher)->get(route('scores.export', $record))
+        ->assertOk()->assertDownload('class-record-it-221-bsit-2nd-year-a-2026-2027-2nd-semester.xlsx');
+    expect(loadExportedSheet($response->streamedContent())->getTitle())->toBe('Class Record');
+
+    $record->subject->update(['code' => str_repeat('s', 40)]);
+    $record->section->course->update(['code' => str_repeat('c', 40)]);
+    $record->section->yearLevel->update(['name' => str_repeat('y', 40)]);
+    $record->section->update(['name' => str_repeat('a', 40)]);
+    $record->academicYear->update(['name' => str_repeat('p', 40)]);
+    $record->semester->update(['name' => str_repeat('m', 40)]);
+    $this->actingAs($record->teacher)->get(route('scores.export', $record))
+        ->assertOk()->assertDownload('class-record-'.implode('-', array_map(fn ($letter) => str_repeat($letter, 24), ['s', 'c', 'y', 'a', 'p', 'm'])).'.xlsx');
+});
+
+test('selected class records export to separate worksheets with their own students and formulas', function () {
+    extract(scoreFixture());
+    $record->subject->update(['code' => 'A/VERY-LONG-SUBJECT-CODE-FOR-EXPORT']);
+    $other = ClassRecord::factory()->create([
+        'teacher_id' => $record->teacher_id,
+        'subject_id' => $record->subject_id,
+        'section_id' => $record->section_id,
+    ]);
+    $otherStudent = Student::factory()->create(['section_id' => $other->section_id, 'student_number' => 'OTHER-02']);
+    $other->students()->attach($otherStudent);
+    $otherTemplate = GradingTemplate::factory()->create(['class_record_id' => $other->id]);
+    $otherPeriod = GradingPeriod::factory()->create(['grading_template_id' => $otherTemplate->id, 'name' => 'midterm']);
+    $otherComponent = GradingComponent::factory()->create(['grading_period_id' => $otherPeriod->id, 'weight' => 30]);
+    $otherActivity = AssessmentActivity::factory()->create(['grading_component_id' => $otherComponent->id, 'maximum' => 10]);
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$record, $student, $midActivity]), ['score' => '5'])->assertOk();
+    $this->actingAs($record->teacher)->postJson(route('scores.store', [$other, $otherStudent, $otherActivity]), ['score' => '8'])->assertOk();
+
+    $this->actingAs($record->teacher)->get(route('scores.summary', $record))
+        ->assertOk()
+        ->assertSee(route('scores.export', $record))
+        ->assertDontSee('export-class-records');
+
+    $this->actingAs($record->teacher)->get(route('class-records.index'))
+        ->assertOk()
+        ->assertSee(route('scores.export.selected'))
+        ->assertSee('Export class records (XLSX)')
+        ->assertViewHas('exportRecords', fn ($records) => $records->contains($record) && $records->contains($other));
+
+    $response = $this->actingAs($record->teacher)->post(route('scores.export.selected'), [
+        'class_record_ids' => [$record->id, $other->id],
+    ])->assertOk()->assertDownload('class-records.xlsx');
+    $first = loadExportedSheet($response->streamedContent());
+    $workbook = $first->getParent();
+    $second = $workbook->getSheet(1);
+
+    expect($workbook->getSheetCount())->toBe(2)
+        ->and($first->getTitle())->not->toBe($second->getTitle())
+        ->and(mb_strlen($first->getTitle()))->toBeLessThanOrEqual(31)
+        ->and($first->getTitle())->not->toContain('/')
+        ->and($first->getCell('A12')->getValue())->toBe($student->student_number)
+        ->and($first->getCell('D12')->getValue())->toEqual(5)
+        ->and($first->getCell('E12')->getValue())->toBe('=SUM(D12)')
+        ->and($first->getCell('E12')->getCalculatedValue())->toEqual(5)
+        ->and($second->getCell('A12')->getValue())->toBe($otherStudent->student_number)
+        ->and($second->getCell('D12')->getValue())->toEqual(8)
+        ->and($second->getCell('E12')->getCalculatedValue())->toEqual(8);
+
+    $single = $this->actingAs($record->teacher)->post(route('scores.export.selected'), [
+        'class_record_ids' => [$other->id],
+    ])->assertOk();
+    $onlySheet = loadExportedSheet($single->streamedContent());
+    expect($onlySheet->getParent()->getSheetCount())->toBe(1)
+        ->and($onlySheet->getCell('A12')->getValue())->toBe($otherStudent->student_number);
+});
+
+test('multi-record export uses short worksheet names and distinguishes duplicates', function () {
+    $record = ClassRecord::factory()->create();
+    $record->subject->update(['code' => 'IT-221']);
+    $record->section->update(['name' => 'A']);
+    $otherSection = Section::factory()->create(['name' => 'B']);
+    $other = ClassRecord::factory()->create([
+        'teacher_id' => $record->teacher_id,
+        'subject_id' => $record->subject_id,
+        'section_id' => $otherSection->id,
+    ]);
+    $duplicate = ClassRecord::factory()->create([
+        'teacher_id' => $record->teacher_id,
+        'subject_id' => $record->subject_id,
+        'section_id' => $record->section_id,
+    ]);
+
+    $response = $this->actingAs($record->teacher)->post(route('scores.export.selected'), [
+        'class_record_ids' => [$record->id, $other->id, $duplicate->id],
+    ])->assertOk();
+    $workbook = loadExportedSheet($response->streamedContent())->getParent();
+
+    expect($workbook->getSheetNames())->toBe(['IT-221 - A', 'IT-221 - B', 'IT-221 - A 1']);
+});
+
+test('multi-record export checks access to every selected class', function () {
+    extract(scoreFixture());
+    $other = ClassRecord::factory()->create();
+
+    $this->actingAs($record->teacher)->get(route('class-records.index'))
+        ->assertViewHas('exportRecords', fn ($records) => ! $records->contains($other));
+    $this->actingAs($record->teacher)->post(route('scores.export.selected'), [
+        'class_record_ids' => [$record->id, $other->id],
+    ])->assertNotFound();
+
+    $admin = User::factory()->administrator()->create();
+    $response = $this->actingAs($admin)->post(route('scores.export.selected'), [
+        'class_record_ids' => [$record->id, $other->id],
+    ])->assertOk();
+    expect(loadExportedSheet($response->streamedContent())->getParent()->getSheetCount())->toBe(2);
+    $this->actingAs(User::factory()->create())->post(route('scores.export.selected'), [
+        'class_record_ids' => [$record->id],
+    ])->assertForbidden();
+});
+
+test('department administrators can only export visible department records', function () {
+    $admin = User::factory()->departmentAdmin()->create();
+    $teacher = User::factory()->teacher()->create(['department_id' => $admin->department_id]);
+    $record = ClassRecord::factory()->create(['teacher_id' => $teacher->id]);
+    $other = ClassRecord::factory()->create();
+
+    $this->actingAs($admin)->get(route('class-records.index'))
+        ->assertViewHas('exportRecords', fn ($records) => $records->contains($record) && ! $records->contains($other));
+    $this->actingAs($admin)->post(route('scores.export.selected'), [
+        'class_record_ids' => [$record->id, $other->id],
+    ])->assertNotFound();
+});
+
+test('multi-record export rejects empty duplicate and nonexistent selections', function () {
+    extract(scoreFixture());
+    $url = route('scores.export.selected');
+
+    $this->actingAs($record->teacher)->from(route('class-records.index'))->followingRedirects()->post($url, [])
+        ->assertOk()->assertSee('show: true', false);
+    $this->actingAs($record->teacher)->post($url, [
+        'class_record_ids' => [$record->id, $record->id],
+    ])->assertSessionHasErrors('class_record_ids.0');
+    $this->actingAs($record->teacher)->post($url, [
+        'class_record_ids' => [$record->id, 999999999],
+    ])->assertNotFound();
 });
 
 test('the pdf grade report shows only the requested grades for each student', function () {

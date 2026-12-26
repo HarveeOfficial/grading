@@ -70,6 +70,46 @@ class StudentScoreController extends Controller
 
     public function exportRecord(ClassRecord $classRecord, Gradebook $gradebook, ClassRecordSpreadsheetExporter $exporter): StreamedResponse
     {
+        $spreadsheet = $this->appendRecordToWorkbook($classRecord, $gradebook, $exporter);
+        $parts = [
+            $classRecord->subject->code,
+            $classRecord->section->course->code,
+            $classRecord->section->yearLevel->name,
+            $classRecord->section->name,
+            $classRecord->academicYear->name,
+            $classRecord->semester->name,
+        ];
+        $parts = array_map(fn (string $part): string => rtrim(substr(Str::slug($part), 0, 24), '-'), $parts);
+        $filename = implode('-', array_filter($parts, fn (string $part): bool => $part !== ''));
+
+        return $this->streamSpreadsheet($spreadsheet, 'class-record-'.$filename.'.xlsx');
+    }
+
+    public function exportSelectedRecords(Request $request, Gradebook $gradebook, ClassRecordSpreadsheetExporter $exporter): StreamedResponse
+    {
+        Gate::authorize('viewAny', ClassRecord::class);
+        $validated = $request->validate([
+            'class_record_ids' => ['required', 'array', 'min:1'],
+            'class_record_ids.*' => ['required', 'integer', 'distinct'],
+        ]);
+        $records = ClassRecord::query()->with('teacher')->whereIn('id', $validated['class_record_ids'])->orderBy('id')->get();
+        abort_unless($records->count() === count($validated['class_record_ids']), 404);
+        foreach ($records as $record) {
+            Gate::authorize('view', $record);
+        }
+
+        $spreadsheet = null;
+        foreach ($records as $record) {
+            $spreadsheet = $this->appendRecordToWorkbook($record, $gradebook, $exporter, $spreadsheet, true);
+        }
+
+        $spreadsheet->setActiveSheetIndex(0);
+
+        return $this->streamSpreadsheet($spreadsheet, 'class-records.xlsx');
+    }
+
+    private function appendRecordToWorkbook(ClassRecord $classRecord, Gradebook $gradebook, ClassRecordSpreadsheetExporter $exporter, ?Spreadsheet $spreadsheet = null, bool $useClassTitle = false): Spreadsheet
+    {
         $classRecord->load(['subject', 'section.course', 'section.yearLevel', 'academicYear', 'semester', 'teacher', 'gradingTemplate']);
         $periods = $classRecord->gradingPeriods()->with('gradingComponents.assessmentActivities')->orderBy('id')->get();
         $students = $classRecord->studentsVisibleTo(auth()->user())->orderBy('last_name')->orderBy('first_name')->orderBy('students.id')->get();
@@ -80,9 +120,8 @@ class StudentScoreController extends Controller
             ->whereIn('class_record_students.student_id', $students->pluck('id'))
             ->select('student_scores.*', 'class_record_students.student_id')
             ->get()->keyBy(fn ($score) => $score->student_id.'-'.$score->assessment_activity_id);
-        $spreadsheet = $exporter->record($classRecord, $periods, $students, $gradesByStudent, $scoreMap);
 
-        return $this->streamSpreadsheet($spreadsheet, 'class-record-'.Str::slug($classRecord->subject->code).'.xlsx');
+        return $exporter->record($classRecord, $periods, $students, $gradesByStudent, $scoreMap, $spreadsheet, $useClassTitle);
     }
 
     private function streamSpreadsheet(Spreadsheet $spreadsheet, string $filename): StreamedResponse

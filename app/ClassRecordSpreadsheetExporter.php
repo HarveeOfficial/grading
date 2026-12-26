@@ -34,7 +34,7 @@ class ClassRecordSpreadsheetExporter
      * @param  array<int, array<string, mixed>>  $gradesByStudent
      * @param  Collection<string, StudentScore>  $scoreMap
      */
-    public function record(ClassRecord $classRecord, Collection $periods, Collection $students, array $gradesByStudent, Collection $scoreMap): Spreadsheet
+    public function record(ClassRecord $classRecord, Collection $periods, Collection $students, array $gradesByStudent, Collection $scoreMap, ?Spreadsheet $spreadsheet = null, bool $useClassTitle = false): Spreadsheet
     {
         $format = fn (mixed $number): ?float => $number === null ? null : round((float) $number, 6);
 
@@ -141,9 +141,24 @@ class ClassRecordSpreadsheetExporter
             $formulaRows[] = $formulaRow;
         }
 
-        $spreadsheet = $this->newWorkbook();
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Class Record');
+        if ($spreadsheet === null) {
+            $spreadsheet = $this->newWorkbook();
+            $sheet = $spreadsheet->getActiveSheet();
+        } else {
+            $sheet = $spreadsheet->createSheet();
+        }
+
+        if ($useClassTitle) {
+            $subject = str_replace(Worksheet::getInvalidCharacters(), ' ', $classRecord->subject->code);
+            $section = str_replace(Worksheet::getInvalidCharacters(), ' ', $classRecord->section->name);
+            $subject = trim(preg_replace('/[\x00-\x1F]/u', '', $subject), " \t\n\r\0\x0B'");
+            $section = trim(preg_replace('/[\x00-\x1F]/u', '', $section), " \t\n\r\0\x0B'");
+            $subject = mb_substr($subject !== '' ? $subject : 'Class', 0, 20);
+            $section = mb_substr($section, 0, 28 - mb_strlen($subject));
+            $sheet->setTitle(trim($subject.($section !== '' ? ' - '.$section : ''), " \t\n\r\0\x0B'"));
+        } else {
+            $sheet->setTitle('Class Record');
+        }
         $periodRow = $this->writeHeaderBlock($sheet, $classRecord, 'Class Record', count($header));
         $componentRow = $periodRow + 1;
         $headerRow = $periodRow + 2;

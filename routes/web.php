@@ -41,6 +41,7 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('class-records', [ClassRecordController::class, 'index'])->name('class-records.index');
+    Route::post('class-records/export', [StudentScoreController::class, 'exportSelectedRecords'])->name('scores.export.selected');
     Route::get('class-records/create', [ClassRecordController::class, 'create'])->name('class-records.create');
     Route::post('class-records', [ClassRecordController::class, 'store'])->name('class-records.store');
     Route::get('class-records/{classRecord}', [ClassRecordController::class, 'show'])->name('class-records.show');

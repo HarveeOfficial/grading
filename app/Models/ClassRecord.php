@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\ClassRecordFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,6 +31,17 @@ class ClassRecord extends Model
     protected function casts(): array
     {
         return ['department_id' => 'integer'];
+    }
+
+    /** @return Collection<int, static> */
+    public static function availableForExport(User $user): Collection
+    {
+        return static::query()
+            ->with(['subject', 'section.course', 'section.yearLevel', 'academicYear', 'semester', 'teacher'])
+            ->when($user->isTeacher(), fn ($query) => $query->where('teacher_id', $user->id)->where('department_id', $user->department_id))
+            ->when($user->isDepartmentAdmin(), fn ($query) => $query->where('department_id', $user->department_id))
+            ->orderBy('id')->get()
+            ->filter(fn (ClassRecord $record): bool => $user->can('view', $record));
     }
 
     public function department(): BelongsTo

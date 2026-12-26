@@ -79,6 +79,7 @@ class ClassRecordController extends Controller
             'years' => AcademicYear::orderBy('name')->get(),
             'semesters' => Semester::orderBy('name')->get(),
             'periodNotConfigured' => $periodNotConfigured,
+            'exportRecords' => ClassRecord::availableForExport($request->user()),
         ]);
     }
 

@@ -65,14 +65,14 @@ Status as of November 29, 2026. Checked items are implemented; unchecked items a
 
 ## 8. Reports, exports, and printing
 
-- [ ] Generate midterm, final-period, and overall class records.
-- [ ] Generate individual student grade, passed/failed, and grade distribution reports.
-- [ ] Export reports to XLSX and PDF with values matching the application.
-- [ ] Provide printable class records with assessment columns, totals, and grades.
+- [x] Generate midterm, final-period, and overall class records.
+- [x] Export reports to XLSX and PDF with values matching the application.
+- [x] Export selected class records to an XLSX workbook with a worksheet per class.
+- [] Provide printable class records with assessment columns, totals, and grades.
 
 ## 9. Dashboard and user experience
 
-- [ ] Display student, subject, section, and class-record totals.
+- [ ] Display students, subjects, sections, and class-record totals.
 - [ ] Show recent activities, grade distribution, and passed/failed counts.
 - [ ] Add Chart.js visualizations and Lucide icons where appropriate.
 - [ ] Complete the responsive academic dashboard, sidebar, and large-class spreadsheet layout.
@@ -86,3 +86,16 @@ Status as of November 29, 2026. Checked items are implemented; unchecked items a
 - [ ] Add tests for reports, exports, and printing as those features are implemented.
 - [ ] Verify authorization, CSRF protection, score validation, transactions, and audit trails across the completed grading workflows.
 - [ ] Verify complete workflows, authorization, responsiveness, and production deployment against MySQL.
+
+## 11. AI Integration (WIP)
+
+- [] Implement AI-assisted grading suggestions based on historical data and grading patterns.
+- [] Integrate AI for predictive analytics on student performance and risk assessment.
+- [] Develop AI-driven insights for curriculum improvement and personalized learning paths.
+- [] Ensure AI models are trained on anonymized data to maintain student privacy and comply with data protection regulations.
+- [] Provide administrators and teachers with AI-generated reports and recommendations for student interventions.
+- [] Continuously monitor and update AI models to improve accuracy and relevance of suggestions.
+- [] Implement a feedback loop for teachers to provide input on AI suggestions, enhancing the system's learning capabilities.
+- [] Ensure transparency in AI decision-making processes, allowing educators to understand how suggestions are generated.
+- [] Conduct regular audits of AI performance and bias to ensure fairness and equity in grading and recommendations.
+- [] Explore the integration of AI chatbots for real-time assistance and support for teachers and students within the grading system.

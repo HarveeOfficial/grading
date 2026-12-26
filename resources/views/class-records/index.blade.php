@@ -6,12 +6,19 @@
                 <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">{{ __('Class records') }}</h1>
                 <p class="mt-1 text-sm text-slate-500">{{ __('Organize your classes and open a record to enter or review grades.') }}</p>
             </div>
-            @can('create', App\Models\ClassRecord::class)
-                <a href="{{ route('class-records.create') }}" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" /></svg>
-                    {{ __('Create class record') }}
-                </a>
-            @endcan
+            <div class="flex flex-wrap gap-2">
+                @if ($exportRecords->isNotEmpty())
+                    <button type="button" x-on:click="$dispatch('open-modal', 'export-class-records')" class="inline-flex items-center gap-2 rounded-xl border border-indigo-600 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+                        {{ __('Export class records (XLSX)') }}
+                    </button>
+                @endif
+                @can('create', App\Models\ClassRecord::class)
+                    <a href="{{ route('class-records.create') }}" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" /></svg>
+                        {{ __('Create class record') }}
+                    </a>
+                @endcan
+            </div>
         </div>
     </x-slot>
     <div class="py-8 sm:py-10">
@@ -104,4 +111,5 @@
             </div>
         </div>
     </div>
+    <x-class-record-export-modal :records="$exportRecords" />
 </x-app-layout>
